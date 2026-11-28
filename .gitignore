@@ -1,0 +1,6 @@
+core_c/played
+core_c/test_core
+/core
+__pycache__/
+*.pyc
+venv/
