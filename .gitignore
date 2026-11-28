@@ -4,3 +4,5 @@ core_c/test_core
 __pycache__/
 *.pyc
 venv/
+interface/.venv/
+.venv/

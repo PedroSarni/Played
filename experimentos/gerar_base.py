@@ -21,7 +21,7 @@ def gerar(n, seed, scenario):
 def salvar(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS); w.writeheader(); w.writerows(rows)
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n"); w.writeheader(); w.writerows(rows)
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("saida", type=Path); p.add_argument("--n", type=int, default=500); p.add_argument("--seed", type=int, default=2026); p.add_argument("--cenario", choices=["aleatoria", "ordenada", "inversa", "empates"], default="aleatoria")

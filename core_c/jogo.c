@@ -8,6 +8,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/stat.h>
 #include "line_reader.h"
 
 static void err(char *e, size_t n, const char *s)
@@ -17,7 +22,11 @@ static void err(char *e, size_t n, const char *s)
 }
 static int texto_ok(const char *s, size_t max)
 {
-    if (!s || strlen(s) >= max || strchr(s, '\n') || strchr(s, '\r')) return 0;
+    if (!s) return 0;
+    const char *fim = memchr(s, '\0', max);
+    if (!fim) return 0;
+    for (const char *p = s; p < fim; p++)
+        if (*p == '\n' || *p == '\r') return 0;
     return 1;
 }
 int jogo_validar(const Jogo *j, char *e, size_t n)
@@ -88,6 +97,8 @@ int catalogo_reindexar(Catalogo *c)
 {
     if (!c)
         return 0;
+    if (c->tamanho > SIZE_MAX / sizeof *c->por_id)
+        return 0;
     if (c->indice_tamanho == c->tamanho && c->por_id)
         return 1;
     free(c->por_id);
@@ -109,7 +120,11 @@ static int reservar(Catalogo *c)
 {
     if (c->tamanho < c->capacidade)
         return 1;
+    if (c->capacidade > SIZE_MAX / 2)
+        return 0;
     size_t cap = c->capacidade ? c->capacidade * 2 : 16;
+    if (cap > SIZE_MAX / sizeof *c->itens)
+        return 0;
     Jogo *p = realloc(c->itens, cap * sizeof *p);
     if (!p)
         return 0;
@@ -121,25 +136,27 @@ int catalogo_inserir(Catalogo *c, const Jogo *j, char *e, size_t n)
 {
     if (!c || !jogo_validar(j, e, n))
         return 0;
-    for (size_t i = 0; i < c->tamanho; i++)
-        if (c->itens[i].id == j->id)
-        {
-            err(e, n, "id duplicado");
-            return 0;
-        }
+    if (hash_buscar(c, j->id, NULL))
+    {
+        err(e, n, "id duplicado");
+        return 0;
+    }
     if (!reservar(c))
     {
-        err(e, n, "falha de memoria");
+        err(e, n, "falha de memoria ao reservar registro");
         return 0;
     }
+    size_t indice = c->tamanho;
     c->itens[c->tamanho++] = *j;
-    c->indice_tamanho = 0;
-    if (!hash_construir(c))
+    if (!hash_inserir(c, j->id, indice))
     {
         c->tamanho--;
-        err(e, n, "falha ao reconstruir tabela hash");
+        err(e, n, "falha ao inserir registro na tabela hash");
         return 0;
     }
+    free(c->por_id);
+    c->por_id = NULL;
+    c->indice_tamanho = 0;
     return 1;
 }
 int catalogo_atualizar(Catalogo *c, int id, const Jogo *j, char *e, size_t n)
@@ -161,24 +178,58 @@ int catalogo_atualizar(Catalogo *c, int id, const Jogo *j, char *e, size_t n)
 }
 int catalogo_remover(Catalogo *c, int id, char *e, size_t n)
 {
-    if (!c)
+    if (!c || id < 0)
+    {
+        err(e, n, "id invalido");
         return 0;
-    size_t i = 0;
-    while (i < c->tamanho && c->itens[i].id != id)
-        i++;
-    if (i == c->tamanho)
+    }
+    size_t indice = 0;
+    while (indice < c->tamanho && c->itens[indice].id != id)
+        indice++;
+    if (indice == c->tamanho)
     {
         err(e, n, "id nao encontrado");
         return 0;
     }
-    memmove(&c->itens[i], &c->itens[i + 1], (c->tamanho - i - 1) * sizeof *c->itens);
-    c->tamanho--;
-    c->indice_tamanho = 0;
-    if (!hash_construir(c))
+    size_t novo_tamanho = c->tamanho - 1;
+    Jogo *novos_itens = novo_tamanho ? malloc(novo_tamanho * sizeof *novos_itens) : NULL;
+    if (novo_tamanho && !novos_itens)
     {
-        err(e, n, "falha ao reconstruir tabela hash");
+        err(e, n, "falha de memoria ao preparar remocao");
         return 0;
     }
+    for (size_t origem = 0, destino = 0; origem < c->tamanho; origem++)
+        if (origem != indice) novos_itens[destino++] = c->itens[origem];
+    Catalogo novo_indice = {0};
+    novo_indice.itens = novos_itens;
+    novo_indice.tamanho = novo_tamanho;
+    novo_indice.capacidade = novo_tamanho;
+    size_t capacidade_hash = c->hash_capacidade ? c->hash_capacidade : 17;
+    if (!hash_construir_capacidade(&novo_indice, capacidade_hash))
+    {
+        free(novos_itens);
+        err(e, n, "falha ao preparar tabela hash apos remocao");
+        return 0;
+    }
+    if (!hash_remover(c, id))
+    {
+        hash_limpar(&novo_indice);
+        free(novos_itens);
+        err(e, n, "id ausente na tabela hash");
+        return 0;
+    }
+    memmove(&c->itens[indice], &c->itens[indice + 1], (c->tamanho - indice - 1) * sizeof *c->itens);
+    c->tamanho = novo_tamanho;
+    hash_limpar(c);
+    c->baldes = novo_indice.baldes;
+    c->hash_capacidade = novo_indice.hash_capacidade;
+    c->hash_colisoes = novo_indice.hash_colisoes;
+    novo_indice.baldes = NULL;
+    novo_indice.hash_capacidade = 0;
+    free(novos_itens);
+    free(c->por_id);
+    c->por_id = NULL;
+    c->indice_tamanho = 0;
     return 1;
 }
 const Jogo *catalogo_buscar(Catalogo *c, int id, const char *m, size_t *cmp)
@@ -207,6 +258,7 @@ static int csv_ler_linha(char *linha, char campos[][512], size_t max)
         if (*p == '"')
         {
             p++;
+            int fechou = 0;
             while (*p)
             {
                 if (*p == '"' && p[1] == '"')
@@ -219,6 +271,7 @@ static int csv_ler_linha(char *linha, char campos[][512], size_t max)
                 else if (*p == '"')
                 {
                     p++;
+                    fechou = 1;
                     break;
                 }
                 else
@@ -228,21 +281,28 @@ static int csv_ler_linha(char *linha, char campos[][512], size_t max)
                     out[z++] = *p++;
                 }
             }
+            if (!fechou || (*p && *p != ',')) return -1;
         }
         else
             while (*p && *p != ',' && *p != '\n' && *p != '\r')
             {
+                if (*p == '"') return -1;
                 if (z >= 511)
                     return -1;
                 out[z++] = *p++;
             }
         out[z] = 0;
         if (*p == ',')
+        {
+            if (k == max) return -1;
             p++;
-        else
+        }
+        else if (*p == '\0')
             break;
+        else
+            return -1;
     }
-    return (int)k;
+    return k == max && !*p ? (int)k : -1;
 }
 static int num_i(const char *s, int *v)
 {
@@ -272,7 +332,7 @@ static int num_f(const char *s, float *v, int vazio)
 int catalogo_carregar(Catalogo *c, const char *path, char *e, size_t n)
 {
     Catalogo novo;
-    if (!c || !catalogo_inicializar(&novo))
+    if (!c || !path || !catalogo_inicializar(&novo))
     {
         err(e, n, "falha ao iniciar catalogo");
         return 0;
@@ -288,8 +348,15 @@ int catalogo_carregar(Catalogo *c, const char *path, char *e, size_t n)
     size_t cap = 0;
     ssize_t len;
     int linha = 0, ok = 1, cabecalho = 0;
-    while ((len = getline(&line, &cap, f)) != -1)
+    for (;;)
     {
+        errno = 0;
+        len = getline(&line, &cap, f);
+        if (len == -1)
+        {
+            if (errno || ferror(f)) ok = 0;
+            break;
+        }
         linha++;
         if (linha == 1)
         {
@@ -299,8 +366,8 @@ int catalogo_carregar(Catalogo *c, const char *path, char *e, size_t n)
             if (!ok) break;
             continue;
         }
-        if (len <= 1)
-            continue;
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
+        if (len == 0) continue;
         char campos[10][512];
         char *v[10];
         for (int k = 0; k < 10; k++)
@@ -333,7 +400,8 @@ int catalogo_carregar(Catalogo *c, const char *path, char *e, size_t n)
         novo.itens[novo.tamanho++] = j;
     }
     free(line);
-    fclose(f);
+    if (ferror(f)) ok = 0;
+    if (fclose(f)) ok = 0;
     if (!cabecalho) ok = 0;
     if (!ok)
     {
@@ -361,33 +429,82 @@ static void csv_text(FILE *f, const char *s)
 }
 int catalogo_salvar(const Catalogo *c, const char *path, char *e, size_t n)
 {
-    FILE *f = fopen(path, "w");
-    if (!f)
+    if (!c || !path || !path[0] || (c->tamanho && !c->itens))
     {
-        err(e, n, "nao foi possivel gravar CSV");
+        err(e, n, "catalogo ou caminho de saida invalido");
         return 0;
     }
-    fputs("id,nome,genero,plataforma,ano_lancamento,nota_geral,minha_nota,horas_jogadas,status,avaliado\n", f);
+    for (size_t i = 0; i < c->tamanho; i++)
+        if (!jogo_validar(&c->itens[i], e, n)) return 0;
+    size_t caminho_tam = strlen(path);
+    if (caminho_tam > SIZE_MAX - 16)
+    {
+        err(e, n, "caminho de saida muito longo");
+        return 0;
+    }
+    char *temporario = malloc(caminho_tam + 16);
+    if (!temporario)
+    {
+        err(e, n, "falha de memoria ao preparar CSV");
+        return 0;
+    }
+    snprintf(temporario, caminho_tam + 16, "%s.tmp.XXXXXX", path);
+    int fd = mkstemp(temporario);
+    if (fd < 0)
+    {
+        free(temporario);
+        err(e, n, "nao foi possivel criar arquivo CSV temporario");
+        return 0;
+    }
+    struct stat estado_anterior;
+    if (stat(path, &estado_anterior) == 0 && fchmod(fd, estado_anterior.st_mode & 0777) != 0)
+    {
+        close(fd);
+        unlink(temporario);
+        free(temporario);
+        err(e, n, "nao foi possivel preservar permissoes do CSV");
+        return 0;
+    }
+    FILE *f = fdopen(fd, "w");
+    if (!f)
+    {
+        close(fd);
+        unlink(temporario);
+        free(temporario);
+        err(e, n, "nao foi possivel abrir arquivo CSV temporario");
+        return 0;
+    }
+    int ok = fputs("id,nome,genero,plataforma,ano_lancamento,nota_geral,minha_nota,horas_jogadas,status,avaliado\n", f) >= 0;
     for (size_t i = 0; i < c->tamanho; i++)
     {
         const Jogo *j = &c->itens[i];
-        fprintf(f, "%d,", j->id);
+        if (fprintf(f, "%d,", j->id) < 0) ok = 0;
         csv_text(f, j->nome);
-        fputc(',', f);
+        if (fputc(',', f) == EOF) ok = 0;
         csv_text(f, j->genero);
-        fputc(',', f);
+        if (fputc(',', f) == EOF) ok = 0;
         csv_text(f, j->plataforma);
-        fprintf(f, ",%d,%.2f,", j->ano_lancamento, j->nota_geral);
+        if (fprintf(f, ",%d,%.9g,", j->ano_lancamento, j->nota_geral) < 0) ok = 0;
         if (j->avaliado)
-            fprintf(f, "%.2f", j->minha_nota);
-        fprintf(f, ",%.2f,%d,%d\n", j->horas_jogadas, j->status, j->avaliado);
+            if (fprintf(f, "%.9g", j->minha_nota) < 0) ok = 0;
+        if (fprintf(f, ",%.9g,%d,%d\n", j->horas_jogadas, j->status, j->avaliado) < 0) ok = 0;
     }
-    if (fclose(f))
+    if (ferror(f)) ok = 0;
+    if (fclose(f)) ok = 0;
+    if (ok && rename(temporario, path) == 0)
     {
-        err(e, n, "falha ao fechar CSV");
+        free(temporario);
+        return 1;
+    }
+    unlink(temporario);
+    free(temporario);
+    if (!ok)
+    {
+        err(e, n, "falha ao gravar CSV");
         return 0;
     }
-    return 1;
+    err(e, n, "falha ao substituir CSV de destino");
+    return 0;
 }
 static void json_str(const char *s)
 {

@@ -20,12 +20,15 @@ class CatalogoComBaseRealTests(TestCase):
 
     def test_inicio_paginado_com_o_catalogo_completo(self):
         response = self.client.get("/")
+        with views.CSV.open(newline="", encoding="utf-8") as source:
+            rows = list(csv.DictReader(source))
+        jogados = sum(row["status"] in ("1", "2") for row in rows)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["stats"]["total"], 8002)
-        self.assertEqual(response.context["stats"]["jogados"], 160)
-        self.assertAlmostEqual(response.context["stats"]["percentual_jogados"], 2.0, places=2)
+        self.assertEqual(response.context["stats"]["total"], len(rows))
+        self.assertEqual(response.context["stats"]["jogados"], jogados)
+        self.assertAlmostEqual(response.context["stats"]["percentual_jogados"], 100 * jogados / len(rows), places=4)
         self.assertEqual(len(response.context["games"]), 50)
-        self.assertEqual(response.context["page_obj"].paginator.num_pages, 161)
+        self.assertEqual(response.context["page_obj"].paginator.num_pages, (len(rows) + 49) // 50)
         self.assertContains(response, "Imagine: Babyz")
         self.assertContains(response, "Jogados")
         self.assertNotContains(response, "Adicionar um jogo")

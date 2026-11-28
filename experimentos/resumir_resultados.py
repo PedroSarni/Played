@@ -6,6 +6,7 @@ import statistics
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
+TAMANHOS=(500,2000,8000)
 
 def ler(path):
     with path.open(encoding="utf-8",newline="") as f:return list(csv.DictReader(f))
@@ -23,7 +24,40 @@ def resumo(rows,group_keys,metricas):
 
 def salvar(path,rows):
     path.parent.mkdir(parents=True,exist_ok=True)
-    with path.open("w",encoding="utf-8",newline="") as f:w=csv.DictWriter(f,fieldnames=rows[0].keys());w.writeheader();w.writerows(rows)
+    with path.open("w",encoding="utf-8",newline="") as f:w=csv.DictWriter(f,fieldnames=rows[0].keys(),lineterminator="\n");w.writeheader();w.writerows(rows)
+
+def validar_ordenacoes(rows):
+    esperado={(str(n),cenario,alg) for n in TAMANHOS for cenario in ("aleatoria","ordenada","inversa","empates") for alg in ("insertion","merge","heap")}
+    grupos={}
+    for row in rows:grupos.setdefault((row["n"],row["cenario"],row["algoritmo"]),[]).append(row["repeticao"])
+    if set(grupos)!=esperado:raise ValueError("ordenacoes.csv nao contem a matriz completa de tamanhos, cenarios e algoritmos")
+    if any(len(reps)<5 or len(set(reps))!=len(reps) for reps in grupos.values()):raise ValueError("cada configuracao de ordenacao precisa de pelo menos cinco repeticoes distintas")
+
+def validar_buscas(rows):
+    esperado={(str(n),ids,"",metodo) for n in TAMANHOS for ids in ("regulares","lacunas") for metodo in ("sequencial","binaria","salto","hash")}
+    esperado|={(str(n),"concentrados",str(alpha),"hash") for n in TAMANHOS for alpha in (0.25,0.5,0.75)}
+    grupos={};lotes={};sequencias={}
+    for row in rows:
+        consultas=int(row["consultas"]);hits=int(row["hits"])
+        if consultas<1000 or consultas%2 or hits!=consultas//2:raise ValueError("cada lote de busca precisa ter >=1.000 consultas pares, com metade presente")
+        chave=(row["n"],row["ids"],row["alpha"],row["metodo"])
+        if row["metodo"]=="hash":
+            capacidade=int(row["capacidade"])
+            carga_real=float(row["alpha_real"])
+            if capacidade<=0 or abs(carga_real-int(row["n"])/capacidade)>1e-12:
+                raise ValueError("alpha_real nao corresponde a N/capacidade")
+            if row["alpha"] and abs(carga_real-float(row["alpha"]))>0.002:
+                raise ValueError("fator de carga real distante do alvo informado")
+        elif row["alpha_real"]:
+            raise ValueError("alpha_real so se aplica a execucoes hash")
+        grupos.setdefault(chave,[]).append(row["repeticao"])
+        lote=(row["n"],row["ids"],row["repeticao"])
+        lotes.setdefault(lote,set()).add(consultas)
+        sequencias.setdefault(lote,set()).add(row["consultas_hash"])
+    if set(grupos)!=esperado:raise ValueError("buscas.csv nao contem a matriz completa de tamanhos, IDs, metodos e cargas")
+    if any(len(reps)<5 or len(set(reps))!=len(reps) for reps in grupos.values()):raise ValueError("cada configuracao de busca precisa de pelo menos cinco repeticoes distintas")
+    if any(len(qtds)!=1 for qtds in lotes.values()):raise ValueError("metodos do mesmo lote nao usaram o mesmo tamanho de sequencia")
+    if any(len(hashes)!=1 for hashes in sequencias.values()):raise ValueError("metodos ou cargas do mesmo lote nao usaram a mesma sequencia de consultas")
 
 def grafico(path,title,xlabel,ylabel,categories,series):
     width,height=900,520;left,right,top,bottom=90,30,55,85;pw,ph=width-left-right,height-top-bottom
@@ -52,12 +86,17 @@ def grafico(path,title,xlabel,ylabel,categories,series):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--diretorio",type=Path,default=ROOT/"dados/resultados");a=p.parse_args();d=a.diretorio
-    ordenacoes=ler(d/"ordenacoes.csv");s= resumo(ordenacoes,["n","cenario","algoritmo"],["tempo_ns","comparacoes","movimentacoes"]);salvar(d/"resumo_ordenacoes.csv",s)
+    ordenacoes=ler(d/"ordenacoes.csv");buscas=ler(d/"buscas.csv");validar_ordenacoes(ordenacoes);validar_buscas(buscas)
+    s= resumo(ordenacoes,["n","cenario","algoritmo"],["tempo_ns","comparacoes","movimentacoes"]);salvar(d/"resumo_ordenacoes.csv",s)
     cats=sorted({int(r["n"]) for r in s});series=[]
     for alg in ("insertion","merge","heap"):
         lookup={int(r["n"]):float(r["mediana_tempo_ns"])/1e6 for r in s if r["cenario"]=="aleatoria" and r["algoritmo"]==alg};series.append((alg,[lookup[n] for n in cats]))
     grafico(d/"crescimento_ordenacoes.svg","Crescimento das ordenações — entrada aleatória","Quantidade de jogos","Tempo mediano (ms)",cats,series)
-    buscas=ler(d/"buscas.csv");s2=resumo(buscas,["n","ids","metodo","alpha"],["tempo_ns","preparacao_ns","comparacoes","colisoes"]);salvar(d/"resumo_buscas.csv",s2)
+    s2=resumo(buscas,["n","ids","metodo","alpha"],["tempo_ns","preparacao_ns","comparacoes","colisoes"])
+    for linha in s2:
+        amostras=[float(r["alpha_real"]) for r in buscas if (r["n"],r["ids"],r["metodo"],r["alpha"])==(linha["n"],linha["ids"],linha["metodo"],linha["alpha"]) and r["alpha_real"]]
+        linha["alpha_real_mediana"]=statistics.median(amostras) if amostras else ""
+    salvar(d/"resumo_buscas.csv",s2)
     cats=sorted({int(r["n"]) for r in s2});series=[]
     for metodo in ("sequencial","binaria","salto","hash"):
         lookup={int(r["n"]):float(r["mediana_tempo_ns"])/1e6 for r in s2 if r["ids"]=="lacunas" and r["metodo"]==metodo and r["alpha"]==""}
@@ -67,7 +106,7 @@ def main():
     cats=sorted({float(r["alpha"]) for r in rows});series=[]
     for n in ("500","2000","8000"):
         lookup={float(r["alpha"]):float(r["mediana_comparacoes"]) for r in rows if r["n"]==n};series.append((f"n={n}",[lookup[x] for x in cats]))
-    grafico(d/"fator_carga_hash.svg","Efeito do fator de carga na tabela hash","Fator de carga α","Comparações medianas no lote",cats,series)
+    grafico(d/"fator_carga_hash.svg","Efeito do fator de carga na tabela hash","Fator de carga-alvo α","Comparações medianas no lote",cats,series)
     print(f"Resumos e gráficos gravados em {d}")
 
 if __name__=="__main__":main()
