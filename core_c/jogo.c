@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "line_reader.h"
 
 static void err(char *e, size_t n, const char *s)
 {

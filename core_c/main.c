@@ -9,6 +9,7 @@
 #include <time.h>
 #include <errno.h>
 #include <math.h>
+#include "line_reader.h"
 
 static void uso(const char *p) { fprintf(stderr, "Uso: %s catalogo.csv list | get ID [sequencial|binaria|salto|hash] | report CRITERIO ALGORITMO | bench-search METODO CONSULTAS.csv [CAPACIDADE_HASH] | stats | add ... | set ID CAMPO VALOR | remove ID\n", p); }
 static int contem_sem_case(const char *texto,const char *busca){size_t n=strlen(busca);if(!n)return 1;for(;*texto;texto++)if(!strncasecmp(texto,busca,n))return 1;return 0;}

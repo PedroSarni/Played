@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -7,7 +8,8 @@ from django.http import QueryDict
 from django.shortcuts import redirect, render
 
 ROOT = Path(__file__).resolve().parents[2]
-EXECUTABLE = ROOT / "core_c" / "played"
+CORE_DIR = ROOT / "core_c"
+EXECUTABLE = CORE_DIR / ("played.exe" if os.name == "nt" else "played")
 CSV = ROOT / "dados" / "jogos.csv"
 STATUS_NAMES = {0: "Não iniciado", 1: "Jogando", 2: "Finalizado"}
 
@@ -15,17 +17,29 @@ STATUS_NAMES = {0: "Não iniciado", 1: "Jogando", 2: "Finalizado"}
 def call_core(*args):
     """Chama o núcleo C, compilando-o uma vez se o executável não existir."""
     if not EXECUTABLE.exists():
-        subprocess.run(
-            ["make", "-C", str(ROOT / "core_c")],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        if os.name == "nt":
+            sources = [CORE_DIR / name for name in ("main.c", "jogo.c", "busca.c", "hash.c", "ordenacao.c")]
+            subprocess.run(
+                ["gcc", "-D_GNU_SOURCE", "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-o", str(EXECUTABLE), *map(str, sources), "-lm"],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+        else:
+            subprocess.run(
+                ["make", "-C", str(CORE_DIR)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
     result = subprocess.run(
         [str(EXECUTABLE), str(CSV), *map(str, args)],
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     if result.returncode:
         if len(args) >= 2 and args[0] == "get" and result.stdout.strip() == "null":
