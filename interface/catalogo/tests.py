@@ -21,11 +21,15 @@ class CatalogoComBaseRealTests(TestCase):
     def test_inicio_paginado_com_o_catalogo_completo(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["stats"]["total"], 8000)
+        self.assertEqual(response.context["stats"]["total"], 8002)
+        self.assertEqual(response.context["stats"]["jogados"], 160)
+        self.assertAlmostEqual(response.context["stats"]["percentual_jogados"], 2.0, places=2)
         self.assertEqual(len(response.context["games"]), 50)
-        self.assertEqual(response.context["page_obj"].paginator.num_pages, 160)
+        self.assertEqual(response.context["page_obj"].paginator.num_pages, 161)
         self.assertContains(response, "Imagine: Babyz")
-        self.assertContains(response, "Jogando")
+        self.assertContains(response, "Jogados")
+        self.assertNotContains(response, "Adicionar um jogo")
+        self.assertNotContains(response, "Remover jogo")
 
     def test_buscas_por_id_nos_quatro_metodos_com_dados_reais(self):
         for method in ("sequencial", "binaria", "salto", "hash"):
@@ -55,31 +59,61 @@ class CatalogoComBaseRealTests(TestCase):
                 self.assertGreaterEqual(games[0]["nota_geral"], games[1]["nota_geral"])
                 self.assertIn("metrics", report.context)
 
-    def test_crud_na_copia_temporaria_da_base_de_8000(self):
+    def test_avaliacoes_na_copia_temporaria_sem_alterar_catalogo(self):
+        with views.CSV.open(newline="", encoding="utf-8") as source:
+            played_id = next(int(row["id"]) for row in csv.DictReader(source) if row["status"] in ("1", "2"))
+        with views.CSV.open(newline="", encoding="utf-8") as source:
+            unplayed_id = next(int(row["id"]) for row in csv.DictReader(source) if row["status"] == "0")
         with tempfile.TemporaryDirectory() as tmp:
             temp_csv = Path(tmp) / "jogos.csv"
             shutil.copyfile(views.CSV, temp_csv)
             with patch.object(views, "CSV", temp_csv):
-                created = self.client.post("/", {"action": "add", "id": 9001, "name": "Played Web Test", "genre": "Teste", "platform": "PC", "year": 2025, "general": "4.1", "personal": "", "hours": "0", "status": "0"})
-                self.assertRedirects(created, "/?notice=added", fetch_redirect_response=False)
-                got = views.call_core("get", 9001, "hash")
-                self.assertEqual(got["nota_geral"], 4.1)
-                self.assertIsNone(got["minha_nota"])
+                original_unplayed = views.call_core("get", unplayed_id, "hash")
+                confirmation = self.client.post("/", {"action": "rate", "id": unplayed_id, "rating": "4.0"})
+                self.assertEqual(confirmation.status_code, 200)
+                self.assertContains(confirmation, "Você está jogando ou já finalizou?")
+                self.assertIsNotNone(confirmation.context["rate_confirmation"])
+                unchanged = views.call_core("get", unplayed_id, "hash")
+                self.assertEqual(unchanged["status"], 0)
+                self.assertIsNone(unchanged["minha_nota"])
 
-                edited = self.client.post("/", {"action": "set", "id": 9001, "field": "minha_nota", "value": "0"})
-                self.assertRedirects(edited, "/?notice=updated", fetch_redirect_response=False)
-                got = views.call_core("get", 9001, "binaria")
-                self.assertEqual(got["nota_geral"], 4.1)
+                confirmed = self.client.post("/", {"action": "rate", "id": unplayed_id, "rating": "4.0", "progress": "2"})
+                self.assertRedirects(confirmed, "/?notice=rated", fetch_redirect_response=False)
+                updated_unplayed = views.call_core("get", unplayed_id, "hash")
+                self.assertEqual(updated_unplayed["status"], 2)
+                self.assertEqual(updated_unplayed["minha_nota"], 4.0)
+                self.assertEqual(updated_unplayed["nota_geral"], original_unplayed["nota_geral"])
+
+                original = views.call_core("get", played_id, "hash")
+                saved = self.client.post("/", {"action": "rate", "id": played_id, "rating": "0"})
+                self.assertRedirects(saved, "/?notice=rated", fetch_redirect_response=False)
+                got = views.call_core("get", played_id, "binaria")
+                self.assertEqual(got["nota_geral"], original["nota_geral"])
+                self.assertEqual(got["nome"], original["nome"])
+                self.assertEqual(got["status"], original["status"])
+                self.assertEqual(got["horas_jogadas"], original["horas_jogadas"])
                 self.assertEqual(got["minha_nota"], 0)
                 self.assertTrue(got["avaliado"])
 
-                removed = self.client.post("/", {"action": "remove", "id": 9001})
-                self.assertRedirects(removed, "/?notice=removed", fetch_redirect_response=False)
-                self.assertIsNone(views.call_core("get", 9001, "salto"))
+                edited = self.client.post("/", {"action": "rate", "id": played_id, "rating": "4.7"})
+                self.assertRedirects(edited, "/?notice=rated", fetch_redirect_response=False)
+                self.assertEqual(views.call_core("get", played_id, "hash")["minha_nota"], 4.7)
 
-                invalid = self.client.post("/", {"action": "add", "id": 1, "name": "Duplicado", "genre": "Teste", "platform": "PC", "year": 2025, "general": "4", "personal": "", "hours": "0", "status": "0"})
-                self.assertEqual(invalid.status_code, 200)
-                self.assertContains(invalid, "id duplicado")
+                removed = self.client.post("/", {"action": "unrate", "id": played_id})
+                self.assertRedirects(removed, "/?notice=unrated", fetch_redirect_response=False)
+                got = views.call_core("get", played_id, "salto")
+                self.assertIsNone(got["minha_nota"])
+                self.assertFalse(got["avaliado"])
+                self.assertEqual(got["nome"], original["nome"])
+                self.assertEqual(got["status"], original["status"])
+                self.assertEqual(got["horas_jogadas"], original["horas_jogadas"])
+
+                for payload in (
+                    {"action": "remove", "id": played_id},
+                    {"action": "add", "id": 9001, "name": "Não pode entrar"},
+                ):
+                    unsupported = self.client.post("/", payload)
+                    self.assertEqual(unsupported.status_code, 200)
                 with temp_csv.open(newline="", encoding="utf-8") as f:
-                    self.assertEqual(sum(1 for _ in csv.DictReader(f)), 8000)
+                    self.assertEqual(sum(1 for _ in csv.DictReader(f)), 8002)
 

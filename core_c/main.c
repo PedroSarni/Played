@@ -11,7 +11,7 @@
 #include <math.h>
 #include "line_reader.h"
 
-static void uso(const char *p) { fprintf(stderr, "Uso: %s catalogo.csv list | get ID [sequencial|binaria|salto|hash] | report CRITERIO ALGORITMO | bench-search METODO CONSULTAS.csv [CAPACIDADE_HASH] | stats | add ... | set ID CAMPO VALOR | remove ID\n", p); }
+static void uso(const char *p) { fprintf(stderr, "Uso: %s catalogo.csv list | get ID [sequencial|binaria|salto|hash] | find-name TEXTO | filter CAMPO VALOR | report CRITERIO ALGORITMO | stats | rate ID NOTA [STATUS_1_OU_2] | unrate ID\n", p); }
 static int contem_sem_case(const char *texto,const char *busca){size_t n=strlen(busca);if(!n)return 1;for(;*texto;texto++)if(!strncasecmp(texto,busca,n))return 1;return 0;}
 static int ler_int(const char *s,int *v){char *fim;errno=0;long x=strtol(s,&fim,10);if(errno||fim==s||*fim||x<0||x>2147483647L)return 0;*v=(int)x;return 1;}
 static int ler_float(const char *s,float *v){char *fim;errno=0;float x=strtof(s,&fim);if(errno||fim==s||*fim||!isfinite(x))return 0;*v=x;return 1;}
@@ -135,54 +135,43 @@ int main(int argc, char **argv)
                 soma += j->minha_nota;
             }
         }
-        printf("{\"total\":%zu,\"avaliados\":%zu,\"media_pessoal\":", c.tamanho, aval);
+        size_t jogados=status[1]+status[2];
+        printf("{\"total\":%zu,\"jogados\":%zu,\"percentual_jogados\":%.4f,\"avaliados\":%zu,\"media_pessoal\":", c.tamanho, jogados, c.tamanho?100.0*jogados/c.tamanho:0.0, aval);
         if (aval)
             printf("%.2f", soma / aval);
         else
             printf("null");
         printf(",\"horas\":%.2f,\"status\":[%zu,%zu,%zu]}\n", horas, status[0], status[1], status[2]);
     }
-    else if (!strcmp(argv[2], "add") && argc == 12)
+    else if (!strcmp(argv[2], "rate") && (argc == 5 || argc == 6))
     {
-        Jogo j = {0};
-        int st=0;int ok=ler_int(argv[3],&j.id)&&ler_int(argv[7],&j.ano_lancamento)&&ler_float(argv[8],&j.nota_geral)&&ler_float(argv[10],&j.horas_jogadas)&&ler_int(argv[11],&st);
-        if(strcmp(argv[9],"vazio"))ok=ok&&ler_float(argv[9],&j.minha_nota),j.avaliado=1;
-        if(strlen(argv[4])>=sizeof j.nome||strlen(argv[5])>=sizeof j.genero||strlen(argv[6])>=sizeof j.plataforma)ok=0;
-        if(!ok){fprintf(stderr,"campo numerico invalido\n");rc=2;goto fim_comando;}
-        snprintf(j.nome, sizeof j.nome, "%s", argv[4]);
-        snprintf(j.genero, sizeof j.genero, "%s", argv[5]);
-        snprintf(j.plataforma, sizeof j.plataforma, "%s", argv[6]);
-        j.status = (StatusJogo)st;
-        if (!catalogo_inserir(&c, &j, erro, sizeof erro) || !catalogo_salvar(&c, argv[1], erro, sizeof erro))
-        { fprintf(stderr, "Erro: %s\n", erro); rc = 1; }
-        else puts("{\"ok\":true}");
-    }
-    else if (!strcmp(argv[2], "set") && argc == 6)
-    {
-        int id = 0; if(!ler_int(argv[3],&id)){fprintf(stderr,"id invalido\n");rc=2;goto fim_comando;} Jogo *atual = NULL;
-        for (size_t i = 0; i < c.tamanho; i++) if (c.itens[i].id == id) atual = &c.itens[i];
-        if (!atual) { fprintf(stderr, "id nao encontrado\n"); rc = 1; }
+        int id, novo_status = -1; float nota;
+        if (!ler_int(argv[3], &id) || !ler_float(argv[4], &nota) || nota < 0 || nota > 5 || (argc == 6 && (!ler_int(argv[5], &novo_status) || (novo_status != JOGANDO && novo_status != FINALIZADO)))) { fprintf(stderr, "ID, nota ou status invalido\n"); rc = 2; }
         else {
-            Jogo j = *atual; const char *campo = argv[4], *valor = argv[5];
-            if (!strcmp(campo,"nome")) {if(strlen(valor)>=sizeof j.nome)rc=2;else snprintf(j.nome,sizeof j.nome,"%s",valor);}
-            else if (!strcmp(campo,"genero")) {if(strlen(valor)>=sizeof j.genero)rc=2;else snprintf(j.genero,sizeof j.genero,"%s",valor);}
-            else if (!strcmp(campo,"plataforma")) {if(strlen(valor)>=sizeof j.plataforma)rc=2;else snprintf(j.plataforma,sizeof j.plataforma,"%s",valor);}
-            else if (!strcmp(campo,"ano")) {if(!ler_int(valor,&j.ano_lancamento))rc=2;}
-            else if (!strcmp(campo,"nota_geral")) {if(!ler_float(valor,&j.nota_geral))rc=2;}
-            else if (!strcmp(campo,"minha_nota")) { if(!strcmp(valor,"vazio")){j.avaliado=0;j.minha_nota=0;}else if(ler_float(valor,&j.minha_nota))j.avaliado=1;else rc=2; }
-            else if (!strcmp(campo,"horas")) {if(!ler_float(valor,&j.horas_jogadas))rc=2;}
-            else if (!strcmp(campo,"status")) {int st;if(!ler_int(valor,&st))rc=2;else j.status=(StatusJogo)st;}
-            else { fprintf(stderr,"campo invalido\n"); rc=2; }
-            if (rc==2) fprintf(stderr,"valor invalido\n");
-            else if (!catalogo_atualizar(&c,id,&j,erro,sizeof erro)||!catalogo_salvar(&c,argv[1],erro,sizeof erro)) { fprintf(stderr,"Erro: %s\n",erro); rc=1; }
-            else if (!rc) puts("{\"ok\":true}");
+            Jogo *alvo = NULL;
+            for (size_t i = 0; i < c.tamanho; i++) if (c.itens[i].id == id) { alvo = &c.itens[i]; break; }
+            if (!alvo) { fprintf(stderr, "id nao encontrado\n"); rc = 1; }
+            else if (alvo->status == NAO_INICIADO && novo_status == -1) { fprintf(stderr, "informe se esta jogando (1) ou se finalizou (2)\n"); rc = 1; }
+            else if (alvo->status != NAO_INICIADO && novo_status != -1) { fprintf(stderr, "status so pode ser definido para jogo nao iniciado\n"); rc = 2; }
+            else { Jogo atualizado = *alvo; atualizado.minha_nota = nota; atualizado.avaliado = 1; if (novo_status != -1) atualizado.status = (StatusJogo)novo_status;
+                if (!catalogo_atualizar(&c, id, &atualizado, erro, sizeof erro) || !catalogo_salvar(&c, argv[1], erro, sizeof erro)) { fprintf(stderr, "Erro: %s\n", erro); rc = 1; }
+                else puts("{\"ok\":true}");
+            }
         }
     }
-    else if (!strcmp(argv[2], "remove") && argc == 4)
+    else if (!strcmp(argv[2], "unrate") && argc == 4)
     {
-        int id;if(!ler_int(argv[3],&id)){fprintf(stderr,"id invalido\n");rc=2;}
-        else if (!catalogo_remover(&c,id,erro,sizeof erro)||!catalogo_salvar(&c,argv[1],erro,sizeof erro)) { fprintf(stderr,"Erro: %s\n",erro); rc=1; }
-        else puts("{\"ok\":true}");
+        int id;
+        if (!ler_int(argv[3], &id)) { fprintf(stderr, "id invalido\n"); rc = 2; }
+        else {
+            Jogo *alvo = NULL;
+            for (size_t i = 0; i < c.tamanho; i++) if (c.itens[i].id == id) { alvo = &c.itens[i]; break; }
+            if (!alvo) { fprintf(stderr, "id nao encontrado\n"); rc = 1; }
+            else { Jogo atualizado = *alvo; atualizado.minha_nota = 0; atualizado.avaliado = 0;
+                if (!catalogo_atualizar(&c, id, &atualizado, erro, sizeof erro) || !catalogo_salvar(&c, argv[1], erro, sizeof erro)) { fprintf(stderr, "Erro: %s\n", erro); rc = 1; }
+                else puts("{\"ok\":true}");
+            }
+        }
     }
     else
     {

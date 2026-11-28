@@ -69,7 +69,7 @@
     .system-label { display: block; color: var(--muted); font-size: 9px; }
     .system-value { color: var(--green); font: 700 12px var(--display); letter-spacing: .08em; }
     main { max-width: 1284px; margin: 28px auto 60px; padding: 0 22px; }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-bottom: 19px; }
+    .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-bottom: 19px; }
     .stat, .panel, .table-wrap { border: 1px solid var(--line); background: linear-gradient(145deg, #141d2c, #0f1623); box-shadow: 0 10px 28px #0002; }
     .stat { min-height: 110px; padding: 16px 19px; position: relative; overflow: hidden; }
     .stat::after { content: ""; position: absolute; right: -25px; bottom: -49px; width: 100px; height: 100px; border: 1px solid #50e6ff20; transform: rotate(45deg); }
@@ -151,7 +151,7 @@
       <div>
         <div class="eyebrow">Diário pessoal de jogos</div>
         <h1><span>PLAYED</span></h1>
-        <p>Seu catálogo, seu progresso e suas avaliações em um só lugar.</p>
+      <p>Seu catálogo de jogos e suas avaliações pessoais.</p>
       </div>
       <div class="hero-status" aria-label="Sistema ativo">
         <span class="system-label">Sistema</span>
@@ -163,6 +163,7 @@
     {% if stats %}
     <section class="stats" aria-label="Estatísticas do catálogo">
       <div class="stat"><strong>{{ stats.total }}</strong><span>Jogos no catálogo</span></div>
+      <div class="stat"><strong>{{ stats.jogados }} <small>/ {{ stats.total }}</small></strong><span>Jogados · {{ stats.percentual_jogados|floatformat:1 }}%</span></div>
       <div class="stat"><strong>{{ stats.avaliados }}</strong><span>Avaliados por você</span></div>
       <div class="stat"><strong>{{ stats.media_pessoal|default_if_none:"—" }}</strong><span>Média das suas notas</span></div>
       <div class="stat"><strong>{{ stats.horas }}</strong><span>Horas registradas</span></div>
@@ -202,32 +203,38 @@
       </div>
     </section>
 
-    <div class="section-label">Gerenciar biblioteca</div>
-    <section class="crud" aria-label="Editar catálogo">
+    <div class="section-label">Minhas avaliações</div>
+    <section class="tools" aria-label="Gerenciar avaliações pessoais">
       <div class="panel">
-        <details>
-          <summary>Adicionar um jogo</summary>
-          <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="add">
-            <input name="id" type="number" min="0" placeholder="ID" required><input name="name" placeholder="Nome" required><input name="genre" placeholder="Gênero" required><input name="platform" placeholder="Plataforma" required>
-            <input name="year" type="number" min="0" max="2100" placeholder="Ano" required><input name="general" type="number" min="0" max="5" step="0.1" placeholder="Nota geral" required>
-            <input name="personal" type="number" min="0" max="5" step="0.1" placeholder="Minha nota (opcional)"><input name="hours" type="number" min="0" step="0.1" value="0" placeholder="Horas">
-            <select name="status"><option value="0">Não iniciado</option><option value="1">Jogando</option><option value="2">Finalizado</option></select><button>Adicionar jogo</button>
-          </form>
-        </details>
+        <h2>Adicionar ou editar avaliação</h2>
+        <p>Informe um jogo em andamento ou finalizado. Se estiver como Não iniciado, você poderá informar seu progresso antes de salvar. A nota aceita valores de 0 a 5; salvar novamente edita a avaliação atual.</p>
+        <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="rate">
+          <input name="id" type="number" min="0" placeholder="ID do jogo" aria-label="ID do jogo" required>
+          <input name="rating" type="number" min="0" max="5" step="0.1" placeholder="Minha nota (0–5)" aria-label="Minha nota de 0 a 5" required>
+          <button>Salvar avaliação</button>
+        </form>
       </div>
       <div class="panel">
-        <details>
-          <summary>Editar ou remover por ID</summary>
-          <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="set">
-            <input name="id" type="number" min="0" placeholder="ID" required><select name="field"><option value="nome">Nome</option><option value="genero">Gênero</option><option value="plataforma">Plataforma</option><option value="ano">Ano</option><option value="nota_geral">Nota geral</option><option value="minha_nota">Minha nota (use 0 a 5)</option><option value="horas">Horas</option><option value="status">Status (0–2)</option></select><input name="value" placeholder="Novo valor" required><button>Salvar alteração</button>
-          </form>
-          <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input name="id" type="number" min="0" placeholder="ID para remover" required><button>Remover jogo</button></form>
-        </details>
+        <h2>Remover avaliação pessoal</h2>
+        <p>Remove somente sua nota. O jogo e os dados do catálogo permanecem.</p>
+        <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="unrate">
+          <input name="id" type="number" min="0" placeholder="ID do jogo" aria-label="ID do jogo para remover avaliação" required>
+          <button>Remover avaliação</button>
+        </form>
       </div>
     </section>
 
     {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if rate_confirmation %}
+    <section class="panel" role="group" aria-labelledby="progress-question">
+      <h2 id="progress-question">Você está jogando ou já finalizou?</h2>
+      <p><strong>{{ rate_confirmation.name }}</strong> está marcado como Não iniciado. Escolha o progresso para salvar sua avaliação de {{ rate_confirmation.rating }}.</p>
+      <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="rate"><input type="hidden" name="id" value="{{ rate_confirmation.id }}"><input type="hidden" name="rating" value="{{ rate_confirmation.rating }}">
+        <button name="progress" value="1">Estou jogando</button><button name="progress" value="2">Já finalizei</button>
+      </form>
+    </section>
+    {% endif %}
     {% if metrics %}<p class="report-meta">{{ metrics.comparacoes }} comparações · {{ metrics.movimentacoes }} movimentações · {{ metrics.tempo_ns }} ns no núcleo C</p>{% endif %}
 
     <section class="table-wrap" aria-label="Resultados do catálogo">
