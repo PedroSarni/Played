@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -15,8 +16,10 @@ STATUS_NAMES = {0: "Não iniciado", 1: "Jogando", 2: "Finalizado"}
 
 
 def call_core(*args):
-    """Chama o núcleo C, compilando-o uma vez se o executável não existir."""
-    if not EXECUTABLE.exists():
+    """Compila o núcleo C quando os fontes mudam e executa um comando."""
+    sources = [*CORE_DIR.glob("*.c"), *CORE_DIR.glob("*.h"), CORE_DIR / "Makefile"]
+    rebuild = not EXECUTABLE.exists() or any(path.stat().st_mtime_ns > EXECUTABLE.stat().st_mtime_ns for path in sources if path.exists())
+    if rebuild:
         if os.name == "nt":
             sources = [CORE_DIR / name for name in ("main.c", "jogo.c", "busca.c", "hash.c", "ordenacao.c")]
             subprocess.run(
@@ -59,9 +62,8 @@ def _presentation_games(games):
 def index(request):
     context = {"games": [], "error": "", "stats": None}
     notices = {
-        "added": "Jogo cadastrado.",
-        "updated": "Registro atualizado.",
-        "removed": "Jogo removido.",
+        "rated": "Avaliação salva.",
+        "unrated": "Avaliação removida.",
     }
     context["message"] = notices.get(request.GET.get("notice", ""), "")
     try:
@@ -79,18 +81,35 @@ def index(request):
             report = call_core("report", data.get("criterion", "nota_geral"), data.get("algorithm", "merge"))
             context["games"] = report["jogos"]
             context["metrics"] = report
-        elif action == "add":
-            fields = [request.POST.get(k, "") for k in ("id", "name", "genre", "platform", "year", "general", "personal", "hours", "status")]
-            if not fields[6]:
-                fields[6] = "vazio"
-            call_core("add", *fields)
-            return redirect("/?notice=added")
-        elif action == "set":
-            call_core("set", request.POST.get("id", ""), request.POST.get("field", ""), request.POST.get("value", ""))
-            return redirect("/?notice=updated")
-        elif action == "remove":
-            call_core("remove", request.POST.get("id", ""))
-            return redirect("/?notice=removed")
+        elif action == "rate":
+            game_id = request.POST.get("id", "")
+            rating_text = request.POST.get("rating", "")
+            try:
+                rating = float(rating_text)
+            except ValueError:
+                rating = math.nan
+            if not math.isfinite(rating) or not 0 <= rating <= 5:
+                context["error"] = "Informe uma avaliação entre 0 e 5."
+            else:
+                game = call_core("get", game_id, "hash")
+                if not game:
+                    context["error"] = "Não encontrei um jogo com esse ID."
+                elif game["status"] == 0 and not request.POST.get("progress"):
+                    context["rate_confirmation"] = {"id": game_id, "rating": rating_text, "name": game["nome"]}
+                    context["games"] = [game]
+                elif game["status"] == 0:
+                    progress = request.POST.get("progress", "")
+                    if progress not in ("1", "2"):
+                        context["error"] = "Escolha se está jogando ou se já finalizou."
+                    else:
+                        call_core("rate", game_id, rating_text, progress)
+                        return redirect("/?notice=rated")
+                else:
+                    call_core("rate", game_id, rating_text)
+                    return redirect("/?notice=rated")
+        elif action == "unrate":
+            call_core("unrate", request.POST.get("id", ""))
+            return redirect("/?notice=unrated")
         else:
             context["games"] = call_core("list")
         context["games"] = _presentation_games(context["games"])
