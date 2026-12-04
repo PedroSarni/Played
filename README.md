@@ -94,8 +94,8 @@ Veja [análise dos algoritmos](docs/algoritmos.md) e [resultados experimentais](
 - O núcleo C usa interfaces POSIX. A compilação nativa em Windows não foi validada.
 - Os benchmarks usam dados sintéticos e medem este ambiente; os tempos não estimam diretamente a experiência na base real.
 
-## Integrantes, referências e ferramentas
+## Integrantes
 
-O histórico Git registra Pedro Sarni no commit inicial e em melhorias posteriores na interface e avaliação; Petrus em um commit descrito como design da interface; e Breno Cad/`brenocad77` em atualizações da base e integrações. O histórico não detalha as tarefas de cada integrante nem confirma se os dois identificadores de Breno são a mesma pessoa. A equipe deve confirmar os nomes completos, mapear esses registros aos integrantes e acrescentar contribuições feitas fora do Git.
-
-Não encontrei referências bibliográficas nem créditos de código externo no repositório. A equipe deve listar as fontes realmente consultadas e identificar a origem/licença de trechos reaproveitados ou declarar que não houve reaproveitamento, se isso for confirmado. A revisão e as correções desta etapa tiveram assistência do OpenAI Codex; registrem o uso conforme a política da disciplina.
+Pedro Artur Barberá Sarni (17918418) 
+Breno de Sousa Cad (17881714)
+Petrus de Oliveira de Pinheiro (17828241)
