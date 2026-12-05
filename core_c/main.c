@@ -1,82 +1,17 @@
 #include "jogo.h"
-#include "busca.h"
 #include "hash.h"
 #include "ordenacao.h"
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <time.h>
-#include <stdint.h>
-
-static void uso(const char *programa) {
-    fprintf(stderr, "Uso: %s catalogo.csv comando [argumentos]\n", programa);
-}
-
-static int ler_inteiro(const char *texto, int *valor) {
-    char *fim;
-    errno = 0;
-    long numero = strtol(texto, &fim, 10);
-    if (errno != 0 || fim == texto || *fim != '\0' || numero < 0 || numero > 2147483647L)
-        return 0;
-    *valor = (int)numero;
-    return 1;
-}
-
-static int ler_real(const char *texto, float *valor) {
-    char *fim;
-    errno = 0;
-    float numero = strtof(texto, &fim);
-    if (errno != 0 || fim == texto || *fim != '\0' || !isfinite(numero))
-        return 0;
-    *valor = numero;
-    return 1;
-}
-
-static int copiar_texto(char *destino, size_t tamanho, const char *origem) {
-    if (strlen(origem) >= tamanho)
-        return 0;
-    strcpy(destino, origem);
-    return 1;
-}
-
-static int ler_status(const char *texto, StatusJogo *status) {
-    int valor;
-    if (!ler_inteiro(texto, &valor) || valor > FINALIZADO)
-        return 0;
-    *status = (StatusJogo)valor;
-    return 1;
-}
 
 static Jogo *buscar_mutavel(Catalogo *catalogo, int id) {
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    for (int i = 0; i < catalogo->tamanho; i++) {
         if (catalogo->itens[i].id == id)
             return &catalogo->itens[i];
     }
     return NULL;
-}
-
-static int contem_texto(const char *texto, const char *busca) {
-    size_t tamanho = strlen(busca);
-    if (tamanho == 0)
-        return 1;
-    while (*texto != '\0') {
-        if (strncasecmp(texto, busca, tamanho) == 0)
-            return 1;
-        texto++;
-    }
-    return 0;
-}
-
-static void imprimir_catalogo(const Catalogo *catalogo) {
-    putchar('[');
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
-        if (i > 0)
-            putchar(',');
-        jogo_imprimir_json(&catalogo->itens[i]);
-    }
-    puts("]");
 }
 
 static long long calcular_tempo(struct timespec inicio, struct timespec fim) {
@@ -84,22 +19,25 @@ static long long calcular_tempo(struct timespec inicio, struct timespec fim) {
            (fim.tv_nsec - inicio.tv_nsec);
 }
 
-static void ler_relogio(struct timespec *tempo) {
-    clock_gettime(CLOCK_MONOTONIC, tempo);
-}
-
 static int comando_add(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 11)
         return 2;
     Jogo jogo = {0};
-    if (!ler_inteiro(argv[3], &jogo.id) ||
-        !copiar_texto(jogo.nome, sizeof(jogo.nome), argv[4]) ||
-        !copiar_texto(jogo.genero, sizeof(jogo.genero), argv[5]) ||
-        !copiar_texto(jogo.plataforma, sizeof(jogo.plataforma), argv[6]) ||
-        !ler_inteiro(argv[7], &jogo.ano_lancamento) ||
-        !ler_real(argv[8], &jogo.nota_geral) ||
-        !ler_real(argv[9], &jogo.horas_jogadas) ||
-        !ler_status(argv[10], &jogo.status) || !jogo_validar(&jogo)) {
+    jogo.id = atoi(argv[3]);
+    jogo.ano_lancamento = atoi(argv[7]);
+    jogo.nota_geral = atof(argv[8]);
+    jogo.horas_jogadas = atof(argv[9]);
+    jogo.status = (StatusJogo)atoi(argv[10]);
+    if (strlen(argv[4]) >= sizeof(jogo.nome) ||
+        strlen(argv[5]) >= sizeof(jogo.genero) ||
+        strlen(argv[6]) >= sizeof(jogo.plataforma)) {
+        fputs("Campos invalidos para cadastro\n", stderr);
+        return 2;
+    }
+    strcpy(jogo.nome, argv[4]);
+    strcpy(jogo.genero, argv[5]);
+    strcpy(jogo.plataforma, argv[6]);
+    if (!jogo_validar(&jogo)) {
         fputs("Campos invalidos para cadastro\n", stderr);
         return 2;
     }
@@ -118,11 +56,7 @@ static int comando_add(Catalogo *catalogo, const char *caminho, int argc, char *
 static int comando_update(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 13)
         return 2;
-    int id;
-    if (!ler_inteiro(argv[3], &id)) {
-        fputs("Erro: ID invalido\n", stderr);
-        return 2;
-    }
+    int id = atoi(argv[3]);
     Jogo *jogo = buscar_mutavel(catalogo, id);
     if (jogo == NULL) {
         fputs("Erro: ID nao encontrado\n", stderr);
@@ -130,26 +64,26 @@ static int comando_update(Catalogo *catalogo, const char *caminho, int argc, cha
     }
 
     Jogo atualizado = *jogo;
-    int avaliado;
-    int nota_pessoal_valida;
+    int avaliado = atoi(argv[12]);
     if (strcmp(argv[9], "-") == 0) {
         atualizado.minha_nota = 0;
-        nota_pessoal_valida = 1;
     } else {
-        nota_pessoal_valida = ler_real(argv[9], &atualizado.minha_nota);
+        atualizado.minha_nota = atof(argv[9]);
     }
-    if (!copiar_texto(atualizado.nome, sizeof(atualizado.nome), argv[4]) ||
-        !copiar_texto(atualizado.genero, sizeof(atualizado.genero), argv[5]) ||
-        !copiar_texto(atualizado.plataforma, sizeof(atualizado.plataforma), argv[6]) ||
-        !ler_inteiro(argv[7], &atualizado.ano_lancamento) ||
-        !ler_real(argv[8], &atualizado.nota_geral) ||
-        !nota_pessoal_valida ||
-        !ler_real(argv[10], &atualizado.horas_jogadas) ||
-        !ler_status(argv[11], &atualizado.status) ||
-        !ler_inteiro(argv[12], &avaliado) || avaliado > 1) {
+    atualizado.ano_lancamento = atoi(argv[7]);
+    atualizado.nota_geral = atof(argv[8]);
+    atualizado.horas_jogadas = atof(argv[10]);
+    atualizado.status = (StatusJogo)atoi(argv[11]);
+    if (strlen(argv[4]) >= sizeof(atualizado.nome) ||
+        strlen(argv[5]) >= sizeof(atualizado.genero) ||
+        strlen(argv[6]) >= sizeof(atualizado.plataforma) ||
+        avaliado < 0 || avaliado > 1) {
         fputs("Campos invalidos para alteracao\n", stderr);
         return 2;
     }
+    strcpy(atualizado.nome, argv[4]);
+    strcpy(atualizado.genero, argv[5]);
+    strcpy(atualizado.plataforma, argv[6]);
     atualizado.avaliado = avaliado;
     if (!jogo_validar(&atualizado)) {
         fputs("Campos invalidos para alteracao\n", stderr);
@@ -165,11 +99,9 @@ static int comando_update(Catalogo *catalogo, const char *caminho, int argc, cha
 }
 
 static int comando_remove(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
-    int id;
-    if (argc != 4 || !ler_inteiro(argv[3], &id)) {
-        fputs("ID invalido\n", stderr);
+    if (argc != 4)
         return 2;
-    }
+    int id = atoi(argv[3]);
     if (!catalogo_remover(catalogo, id)) {
         fputs("ID nao encontrado\n", stderr);
         return 1;
@@ -183,16 +115,20 @@ static int comando_remove(Catalogo *catalogo, const char *caminho, int argc, cha
 }
 
 static int comando_get(Catalogo *catalogo, int argc, char **argv) {
-    int id;
-    if ((argc != 4 && argc != 5) || !ler_inteiro(argv[3], &id)) {
-        fputs("ID invalido\n", stderr);
+    if (argc != 4 && argc != 5)
         return 2;
-    }
-    const char *metodo = argc == 5 ? argv[4] : "sequencial";
+    int id = atoi(argv[3]);
+    const char *metodo;
+    if (argc == 5)
+        metodo = argv[4];
+    else
+        metodo = "sequencial";
     const Jogo *jogo = catalogo_buscar(catalogo, id, metodo, NULL);
     jogo_imprimir_json(jogo);
     putchar('\n');
-    return jogo == NULL ? 1 : 0;
+    if (jogo == NULL)
+        return 1;
+    return 0;
 }
 
 static int comando_find_name(const Catalogo *catalogo, int argc, char **argv) {
@@ -200,8 +136,8 @@ static int comando_find_name(const Catalogo *catalogo, int argc, char **argv) {
         return 2;
     putchar('[');
     int primeiro = 1;
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
-        if (contem_texto(catalogo->itens[i].nome, argv[3])) {
+    for (int i = 0; i < catalogo->tamanho; i++) {
+        if (strstr(catalogo->itens[i].nome, argv[3]) != NULL) {
             if (!primeiro)
                 putchar(',');
             jogo_imprimir_json(&catalogo->itens[i]);
@@ -221,22 +157,24 @@ static int comando_filter(const Catalogo *catalogo, int argc, char **argv) {
         fputs("Campo de filtro invalido\n", stderr);
         return 2;
     }
-    if (por_status && (!ler_inteiro(argv[4], &status) || status > FINALIZADO)) {
+    if (por_status)
+        status = atoi(argv[4]);
+    if (por_status && (status < NAO_INICIADO || status > FINALIZADO)) {
         fputs("Status invalido\n", stderr);
         return 2;
     }
 
     int primeiro = 1;
     putchar('[');
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    for (int i = 0; i < catalogo->tamanho; i++) {
         const Jogo *jogo = &catalogo->itens[i];
         int combina;
         if (por_status)
             combina = jogo->status == (StatusJogo)status;
         else if (strcmp(argv[3], "genero") == 0)
-            combina = strcasecmp(jogo->genero, argv[4]) == 0;
+            combina = strcmp(jogo->genero, argv[4]) == 0;
         else
-            combina = strcasecmp(jogo->plataforma, argv[4]) == 0;
+            combina = strcmp(jogo->plataforma, argv[4]) == 0;
 
         if (combina) {
             if (!primeiro)
@@ -249,32 +187,20 @@ static int comando_filter(const Catalogo *catalogo, int argc, char **argv) {
     return 0;
 }
 
-static int ler_consultas(const char *caminho, int **ids, size_t *quantidade) {
+static int ler_consultas(const char *caminho, int **ids, int *quantidade) {
     FILE *arquivo = fopen(caminho, "r");
     if (arquivo == NULL)
         return 0;
-    size_t capacidade = 0;
+    int capacidade = 0;
     char linha[100];
     while (fgets(linha, sizeof(linha), arquivo) != NULL) {
-        char *fim;
-        errno = 0;
-        long valor = strtol(linha, &fim, 10);
-        while (*fim == ' ' || *fim == '\t' || *fim == '\r' || *fim == '\n')
-            fim++;
-        if (errno != 0 || fim == linha || *fim != '\0' || valor < 0 || valor > 2147483647L) {
-            free(*ids);
-            *ids = NULL;
-            fclose(arquivo);
-            return 0;
-        }
+        int valor = atoi(linha);
         if (*quantidade == capacidade) {
-            size_t nova_capacidade = capacidade == 0 ? 128 : capacidade * 2;
-            if (nova_capacidade > SIZE_MAX / sizeof(int)) {
-                free(*ids);
-                *ids = NULL;
-                fclose(arquivo);
-                return 0;
-            }
+            int nova_capacidade;
+            if (capacidade == 0)
+                nova_capacidade = 128;
+            else
+                nova_capacidade = capacidade * 2;
             int *novos_ids = realloc(*ids, nova_capacidade * sizeof(int));
             if (novos_ids == NULL) {
                 free(*ids);
@@ -285,7 +211,7 @@ static int ler_consultas(const char *caminho, int **ids, size_t *quantidade) {
             *ids = novos_ids;
             capacidade = nova_capacidade;
         }
-        (*ids)[(*quantidade)++] = (int)valor;
+        (*ids)[(*quantidade)++] = valor;
     }
     int correto = !ferror(arquivo);
     fclose(arquivo);
@@ -303,7 +229,7 @@ static int comando_bench_search(Catalogo *catalogo, int argc, char **argv) {
     }
 
     int *ids = NULL;
-    size_t quantidade = 0;
+    int quantidade = 0;
     if (!ler_consultas(argv[4], &ids, &quantidade)) {
         fputs("Arquivo de consultas invalido\n", stderr);
         return 2;
@@ -312,9 +238,9 @@ static int comando_bench_search(Catalogo *catalogo, int argc, char **argv) {
     long long tempo_preparacao = 0;
     struct timespec inicio, fim;
     if (strcmp(metodo, "binaria") == 0 || strcmp(metodo, "salto") == 0) {
-        ler_relogio(&inicio);
+        clock_gettime(CLOCK_MONOTONIC, &inicio);
         int correto = catalogo_reindexar(catalogo);
-        ler_relogio(&fim);
+        clock_gettime(CLOCK_MONOTONIC, &fim);
         tempo_preparacao = calcular_tempo(inicio, fim);
         if (!correto) {
             free(ids);
@@ -322,22 +248,19 @@ static int comando_bench_search(Catalogo *catalogo, int argc, char **argv) {
             return 1;
         }
     } else if (strcmp(metodo, "hash") == 0) {
-        size_t capacidade = catalogo->hash_capacidade;
+        int capacidade = catalogo->hash_capacidade;
         if (argc == 6) {
-            char *fim_numero;
-            errno = 0;
-            unsigned long long numero = strtoull(argv[5], &fim_numero, 10);
-            if (errno != 0 || fim_numero == argv[5] || *fim_numero != '\0' || numero == 0 ||
-                numero > SIZE_MAX) {
+            int numero = atoi(argv[5]);
+            if (numero <= 0) {
                 free(ids);
                 fputs("Capacidade hash invalida\n", stderr);
                 return 2;
             }
-            capacidade = (size_t)numero;
+            capacidade = numero;
         }
-        ler_relogio(&inicio);
+        clock_gettime(CLOCK_MONOTONIC, &inicio);
         int correto = hash_construir_capacidade(catalogo, capacidade);
-        ler_relogio(&fim);
+        clock_gettime(CLOCK_MONOTONIC, &fim);
         tempo_preparacao = calcular_tempo(inicio, fim);
         if (!correto) {
             free(ids);
@@ -346,20 +269,20 @@ static int comando_bench_search(Catalogo *catalogo, int argc, char **argv) {
         }
     }
 
-    size_t encontradas = 0;
-    size_t comparacoes = 0;
-    ler_relogio(&inicio);
-    for (size_t i = 0; i < quantidade; i++) {
-        size_t feitas = 0;
+    int encontradas = 0;
+    int comparacoes = 0;
+    clock_gettime(CLOCK_MONOTONIC, &inicio);
+    for (int i = 0; i < quantidade; i++) {
+        int feitas = 0;
         if (catalogo_buscar(catalogo, ids[i], metodo, &feitas) != NULL)
             encontradas++;
         comparacoes += feitas;
     }
-    ler_relogio(&fim);
+    clock_gettime(CLOCK_MONOTONIC, &fim);
     long long tempo = calcular_tempo(inicio, fim);
-    printf("{\"consultas\":%zu,\"encontradas\":%zu,\"comparacoes\":%zu,"
-           "\"preparacao_ns\":%lld,\"tempo_ns\":%lld,\"capacidade\":%zu,"
-           "\"colisoes\":%zu}\n", quantidade, encontradas, comparacoes,
+    printf("{\"consultas\":%d,\"encontradas\":%d,\"comparacoes\":%d,"
+           "\"preparacao_ns\":%lld,\"tempo_ns\":%lld,\"capacidade\":%d,"
+           "\"colisoes\":%d}\n", quantidade, encontradas, comparacoes,
            tempo_preparacao, tempo, catalogo->hash_capacidade, catalogo->hash_colisoes);
     free(ids);
     return 0;
@@ -374,29 +297,29 @@ static int comando_report(const Catalogo *catalogo, int argc, char **argv) {
         return 2;
     }
 
-    size_t quantidade = 0;
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    int quantidade = 0;
+    for (int i = 0; i < catalogo->tamanho; i++) {
         if (criterio != POR_MINHA_NOTA || catalogo->itens[i].avaliado)
             quantidade++;
     }
-    if (quantidade > SIZE_MAX / sizeof(Jogo))
-        return 1;
-    Jogo *jogos = quantidade == 0 ? NULL : malloc(quantidade * sizeof(Jogo));
+    Jogo *jogos = NULL;
+    if (quantidade > 0)
+        jogos = malloc(quantidade * sizeof(Jogo));
     if (quantidade > 0 && jogos == NULL) {
         fputs("Falha de memoria\n", stderr);
         return 1;
     }
-    size_t posicao = 0;
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    int posicao = 0;
+    for (int i = 0; i < catalogo->tamanho; i++) {
         if (criterio != POR_MINHA_NOTA || catalogo->itens[i].avaliado)
             jogos[posicao++] = catalogo->itens[i];
     }
 
     MetricasOrdenacao metricas;
     struct timespec inicio, fim;
-    ler_relogio(&inicio);
+    clock_gettime(CLOCK_MONOTONIC, &inicio);
     int correto = ordenar_jogos(jogos, quantidade, criterio, argv[4], &metricas);
-    ler_relogio(&fim);
+    clock_gettime(CLOCK_MONOTONIC, &fim);
     if (!correto) {
         free(jogos);
         fputs("Falha na ordenacao ou algoritmo invalido\n", stderr);
@@ -404,7 +327,7 @@ static int comando_report(const Catalogo *catalogo, int argc, char **argv) {
     }
 
     printf("{\"jogos\":[");
-    for (size_t i = 0; i < quantidade; i++) {
+    for (int i = 0; i < quantidade; i++) {
         if (i > 0)
             putchar(',');
         jogo_imprimir_json(&jogos[i]);
@@ -416,11 +339,11 @@ static int comando_report(const Catalogo *catalogo, int argc, char **argv) {
 }
 
 static int comando_stats(const Catalogo *catalogo) {
-    size_t status[3] = {0, 0, 0};
-    size_t avaliados = 0;
+    int status[3] = {0, 0, 0};
+    int avaliados = 0;
     double total_horas = 0;
     double soma_notas = 0;
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    for (int i = 0; i < catalogo->tamanho; i++) {
         const Jogo *jogo = &catalogo->itens[i];
         status[jogo->status]++;
         total_horas += jogo->horas_jogadas;
@@ -429,17 +352,18 @@ static int comando_stats(const Catalogo *catalogo) {
             soma_notas += jogo->minha_nota;
         }
     }
-    size_t jogados = status[JOGANDO] + status[FINALIZADO];
-    double percentual = catalogo->tamanho == 0 ? 0 :
-        100.0 * (double)jogados / (double)catalogo->tamanho;
-    printf("{\"total\":%zu,\"jogados\":%zu,\"percentual_jogados\":%.4f,"
-           "\"avaliados\":%zu,\"media_pessoal\":", catalogo->tamanho,
+    int jogados = status[JOGANDO] + status[FINALIZADO];
+    double percentual = 0;
+    if (catalogo->tamanho > 0)
+        percentual = 100.0 * (double)jogados / (double)catalogo->tamanho;
+    printf("{\"total\":%d,\"jogados\":%d,\"percentual_jogados\":%.4f,"
+           "\"avaliados\":%d,\"media_pessoal\":", catalogo->tamanho,
            jogados, percentual, avaliados);
     if (avaliados == 0)
         printf("null");
     else
         printf("%.2f", soma_notas / avaliados);
-    printf(",\"horas\":%.2f,\"status\":[%zu,%zu,%zu]}\n",
+    printf(",\"horas\":%.2f,\"status\":[%d,%d,%d]}\n",
            total_horas, status[0], status[1], status[2]);
     return 0;
 }
@@ -447,16 +371,17 @@ static int comando_stats(const Catalogo *catalogo) {
 static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 5 && argc != 6)
         return 2;
-    int id;
-    float nota;
+    int id = atoi(argv[3]);
+    float nota = atof(argv[4]);
     int novo_status = -1;
-    if (!ler_inteiro(argv[3], &id) || !ler_real(argv[4], &nota) || nota < 0 || nota > 5) {
+    if (nota < 0 || nota > 5) {
         fputs("ID ou nota invalida\n", stderr);
         return 2;
     }
-    if (argc == 6 && (!ler_inteiro(argv[5], &novo_status) ||
-        (novo_status != JOGANDO && novo_status != FINALIZADO))) {
-        fputs("Status invalido\n", stderr);
+    if (argc == 6) {
+        novo_status = atoi(argv[5]);
+    }
+    if (argc == 6 && novo_status != JOGANDO && novo_status != FINALIZADO) {
         return 2;
     }
     Jogo *jogo = buscar_mutavel(catalogo, id);
@@ -488,11 +413,9 @@ static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char 
 }
 
 static int comando_unrate(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
-    int id;
-    if (argc != 4 || !ler_inteiro(argv[3], &id)) {
-        fputs("ID invalido\n", stderr);
+    if (argc != 4)
         return 2;
-    }
+    int id = atoi(argv[3]);
     Jogo *jogo = buscar_mutavel(catalogo, id);
     if (jogo == NULL) {
         fputs("ID nao encontrado\n", stderr);
@@ -513,7 +436,7 @@ static int comando_unrate(Catalogo *catalogo, const char *caminho, int argc, cha
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        uso(argv[0]);
+        fprintf(stderr, "Uso: %s catalogo.csv comando [argumentos]\n", argv[0]);
         return 2;
     }
 
@@ -552,7 +475,13 @@ int main(int argc, char **argv)
     else if (strcmp(argv[2], "unrate") == 0)
         resultado = comando_unrate(&catalogo, argv[1], argc, argv);
     else if (strcmp(argv[2], "list") == 0 && argc == 3) {
-        imprimir_catalogo(&catalogo);
+        putchar('[');
+        for (int i = 0; i < catalogo.tamanho; i++) {
+            if (i > 0)
+                putchar(',');
+            jogo_imprimir_json(&catalogo.itens[i]);
+        }
+        puts("]");
         resultado = 0;
     } else if (strcmp(argv[2], "export") == 0 && argc == 4) {
         if (!catalogo_salvar(&catalogo, argv[3])) {
@@ -563,7 +492,7 @@ int main(int argc, char **argv)
             resultado = 0;
         }
     } else {
-        uso(argv[0]);
+        fprintf(stderr, "Uso: %s catalogo.csv comando [argumentos]\n", argv[0]);
         resultado = 2;
     }
 

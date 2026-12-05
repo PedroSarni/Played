@@ -1,13 +1,14 @@
 #include "busca.h"
+#include <stdio.h>
 #include <math.h>
 
-const Jogo *busca_sequencial(const Catalogo *catalogo, int id, size_t *comparacoes){
+const Jogo *busca_sequencial(const Catalogo *catalogo, int id, int *comparacoes){
     if (comparacoes != NULL)
         *comparacoes = 0;
     if (catalogo == NULL || id < 0)
         return NULL;
 
-    for (size_t i = 0; i < catalogo->tamanho; i++) {
+    for (int i = 0; i < catalogo->tamanho; i++) {
         if (comparacoes != NULL)
             (*comparacoes)++;
         if (catalogo->itens[i].id == id)
@@ -16,16 +17,16 @@ const Jogo *busca_sequencial(const Catalogo *catalogo, int id, size_t *comparaco
     return NULL;
 }
 
-const Jogo *busca_binaria(Catalogo *catalogo, int id, size_t *comparacoes) {
+const Jogo *busca_binaria(Catalogo *catalogo, int id, int *comparacoes) {
     if (comparacoes != NULL)
         *comparacoes = 0;
     if (catalogo == NULL || id < 0 || !catalogo_reindexar(catalogo))
         return NULL;
 
-    size_t inicio = 0;
-    size_t fim = catalogo->indice_tamanho;
+    int inicio = 0;
+    int fim = catalogo->indice_tamanho;
     while (inicio < fim) {
-        size_t meio = inicio + (fim - inicio) / 2;
+        int meio = inicio + (fim - inicio) / 2;
         const Jogo *jogo = &catalogo->itens[catalogo->por_id[meio]];
         if (comparacoes != NULL)
             (*comparacoes)++;
@@ -40,29 +41,29 @@ const Jogo *busca_binaria(Catalogo *catalogo, int id, size_t *comparacoes) {
     return NULL;
 }
 
-const Jogo *busca_salto(Catalogo *catalogo, int id, size_t *comparacoes) {
+const Jogo *busca_salto(Catalogo *catalogo, int id, int *comparacoes) {
     if (comparacoes != NULL)
         *comparacoes = 0;
     if (catalogo == NULL || id < 0 || !catalogo_reindexar(catalogo) ||
         catalogo->indice_tamanho == 0)
         return NULL;
 
-    size_t tamanho = catalogo->indice_tamanho;
-    size_t passo = (size_t)sqrt((double)tamanho);
+    int tamanho = catalogo->indice_tamanho;
+    int passo = (int)sqrt((double)tamanho);
     if (passo == 0)
         passo = 1;
 
-    size_t inicio = 0;
+    int inicio = 0;
     while (inicio < tamanho) {
-        size_t fim = inicio + passo;
+        int fim = inicio + passo;
         if (fim > tamanho)
             fim = tamanho;
 
-        size_t indice = catalogo->por_id[fim - 1];
+        int indice = catalogo->por_id[fim - 1];
         if (comparacoes != NULL)
             (*comparacoes)++;
         if (catalogo->itens[indice].id >= id) {
-            for (size_t i = inicio; i < fim; i++) {
+            for (int i = inicio; i < fim; i++) {
                 indice = catalogo->por_id[i];
                 if (comparacoes != NULL)
                     (*comparacoes)++;

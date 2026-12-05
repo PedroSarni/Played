@@ -1,8 +1,6 @@
 #include "ordenacao.h"
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 int criterio_parse(const char *texto, Criterio *criterio) {
     if (texto == NULL || criterio == NULL)
@@ -25,25 +23,37 @@ int criterio_parse(const char *texto, Criterio *criterio) {
 
 int jogo_comparar(const Jogo *a, const Jogo *b, Criterio criterio) {
     int resultado = 0;
-    if (criterio == POR_NOTA_GERAL)
-        resultado = (a->nota_geral < b->nota_geral) - (a->nota_geral > b->nota_geral);
-    else if (criterio == POR_MINHA_NOTA)
-        resultado = (a->minha_nota < b->minha_nota) - (a->minha_nota > b->minha_nota);
-    else if (criterio == POR_HORAS)
-        resultado = (a->horas_jogadas < b->horas_jogadas) - (a->horas_jogadas > b->horas_jogadas);
-    else if (criterio == POR_ANO)
-        resultado = (a->ano_lancamento < b->ano_lancamento) - (a->ano_lancamento > b->ano_lancamento);
-    else if (criterio == POR_NOME) {
-        resultado = strcasecmp(a->nome, b->nome);
-        if (resultado < 0)
+    if (criterio == POR_NOTA_GERAL) {
+        if (a->nota_geral < b->nota_geral)
             resultado = -1;
-        else if (resultado > 0)
+        else if (a->nota_geral > b->nota_geral)
             resultado = 1;
+    } else if (criterio == POR_MINHA_NOTA) {
+        if (a->minha_nota < b->minha_nota)
+            resultado = -1;
+        else if (a->minha_nota > b->minha_nota)
+            resultado = 1;
+    } else if (criterio == POR_HORAS) {
+        if (a->horas_jogadas < b->horas_jogadas)
+            resultado = -1;
+        else if (a->horas_jogadas > b->horas_jogadas)
+            resultado = 1;
+    } else if (criterio == POR_ANO) {
+        if (a->ano_lancamento < b->ano_lancamento)
+            resultado = -1;
+        else if (a->ano_lancamento > b->ano_lancamento)
+            resultado = 1;
+    } else if (criterio == POR_NOME) {
+        resultado = strcmp(a->nome, b->nome);
     }
 
     if (resultado != 0)
         return resultado;
-    return (a->id > b->id) - (a->id < b->id);
+    if (a->id < b->id)
+        return -1;
+    else if (a->id > b->id)
+        return 1;
+    return 0;
 }
 
 static int vem_antes(const Jogo *a, const Jogo *b, Criterio criterio, MetricasOrdenacao *metricas) {
@@ -51,11 +61,11 @@ static int vem_antes(const Jogo *a, const Jogo *b, Criterio criterio, MetricasOr
     return jogo_comparar(a, b, criterio) < 0;
 }
 
-static void insertion_sort(Jogo *jogos, size_t tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
-    for (size_t i = 1; i < tamanho; i++) {
+static void insertion_sort(Jogo *jogos, int tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
+    for (int i = 1; i < tamanho; i++) {
         Jogo atual = jogos[i];
         metricas->movimentacoes++;
-        size_t posicao = i;
+        int posicao = i;
         while (posicao > 0 && vem_antes(&atual, &jogos[posicao - 1], criterio, metricas)) {
             jogos[posicao] = jogos[posicao - 1];
             metricas->movimentacoes++;
@@ -66,17 +76,17 @@ static void insertion_sort(Jogo *jogos, size_t tamanho, Criterio criterio, Metri
     }
 }
 
-static void merge_sort(Jogo *jogos, Jogo *temporario, size_t inicio, size_t fim, Criterio criterio, MetricasOrdenacao *metricas) {
+static void merge_sort(Jogo *jogos, Jogo *temporario, int inicio, int fim, Criterio criterio, MetricasOrdenacao *metricas) {
     if (fim - inicio < 2)
         return;
 
-    size_t meio = inicio + (fim - inicio) / 2;
+    int meio = inicio + (fim - inicio) / 2;
     merge_sort(jogos, temporario, inicio, meio, criterio, metricas);
     merge_sort(jogos, temporario, meio, fim, criterio, metricas);
 
-    size_t esquerda = inicio;
-    size_t direita = meio;
-    size_t destino = inicio;
+    int esquerda = inicio;
+    int direita = meio;
+    int destino = inicio;
     while (esquerda < meio && direita < fim) {
         if (vem_antes(&jogos[direita], &jogos[esquerda], criterio, metricas))
             temporario[destino++] = jogos[direita++];
@@ -92,15 +102,15 @@ static void merge_sort(Jogo *jogos, Jogo *temporario, size_t inicio, size_t fim,
         temporario[destino++] = jogos[direita++];
         metricas->movimentacoes++;
     }
-    for (size_t i = inicio; i < fim; i++) {
+    for (int i = inicio; i < fim; i++) {
         jogos[i] = temporario[i];
         metricas->movimentacoes++;
     }
 }
 
-static void sift_down(Jogo *jogos, size_t raiz, size_t tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
+static void sift_down(Jogo *jogos, int raiz, int tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
     while (2 * raiz + 1 < tamanho) {
-        size_t filho = 2 * raiz + 1;
+        int filho = 2 * raiz + 1;
         if (filho + 1 < tamanho &&
             vem_antes(&jogos[filho], &jogos[filho + 1], criterio, metricas))
             filho++;
@@ -115,11 +125,11 @@ static void sift_down(Jogo *jogos, size_t raiz, size_t tamanho, Criterio criteri
     }
 }
 
-static void heap_sort(Jogo *jogos, size_t tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
-    for (size_t i = tamanho / 2; i > 0; i--)
+static void heap_sort(Jogo *jogos, int tamanho, Criterio criterio, MetricasOrdenacao *metricas) {
+    for (int i = tamanho / 2; i > 0; i--)
         sift_down(jogos, i - 1, tamanho, criterio, metricas);
 
-    for (size_t fim = tamanho; fim > 1; fim--) {
+    for (int fim = tamanho; fim > 1; fim--) {
         Jogo temporario = jogos[0];
         jogos[0] = jogos[fim - 1];
         jogos[fim - 1] = temporario;
@@ -128,7 +138,7 @@ static void heap_sort(Jogo *jogos, size_t tamanho, Criterio criterio, MetricasOr
     }
 }
 
-int ordenar_jogos(Jogo *jogos, size_t tamanho, Criterio criterio, const char *algoritmo, MetricasOrdenacao *metricas) {
+int ordenar_jogos(Jogo *jogos, int tamanho, Criterio criterio, const char *algoritmo, MetricasOrdenacao *metricas) {
     if ((jogos == NULL && tamanho > 0) || algoritmo == NULL || metricas == NULL)
         return 0;
 
@@ -140,9 +150,9 @@ int ordenar_jogos(Jogo *jogos, size_t tamanho, Criterio criterio, const char *al
         return 1;
     }
     if (strcmp(algoritmo, "merge") == 0) {
-        if (tamanho > SIZE_MAX / sizeof(Jogo))
-            return 0;
-        Jogo *temporario = tamanho == 0 ? NULL : malloc(tamanho * sizeof(Jogo));
+        Jogo *temporario = NULL;
+        if (tamanho > 0)
+            temporario = malloc(tamanho * sizeof(Jogo));
         if (tamanho > 0 && temporario == NULL)
             return 0;
         merge_sort(jogos, temporario, 0, tamanho, criterio, metricas);

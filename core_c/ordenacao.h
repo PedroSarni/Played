@@ -15,5 +15,5 @@ typedef struct
 } MetricasOrdenacao;
 int criterio_parse(const char *s, Criterio *c);
 int jogo_comparar(const Jogo *a, const Jogo *b, Criterio c);
-int ordenar_jogos(Jogo *v, size_t n, Criterio c, const char *algoritmo, MetricasOrdenacao *m);
+int ordenar_jogos(Jogo *v, int n, Criterio c, const char *algoritmo, MetricasOrdenacao *m);
 #endif

@@ -1,8 +1,6 @@
 #ifndef JOGO_H
 #define JOGO_H
 
-#include <stddef.h>
-
 #define NOME_MAX 256
 #define TEXTO_MAX 64
 
@@ -29,13 +27,13 @@ struct HashNo;
 
 typedef struct {
     Jogo *itens;
-    size_t tamanho;
-    size_t capacidade;
-    size_t *por_id;
-    size_t indice_tamanho;
+    int tamanho;
+    int capacidade;
+    int *por_id;
+    int indice_tamanho;
     struct HashNo **baldes;
-    size_t hash_capacidade;
-    size_t hash_colisoes;
+    int hash_capacidade;
+    int hash_colisoes;
 } Catalogo;
 
 int jogo_validar(const Jogo *jogo);
@@ -46,7 +44,7 @@ int catalogo_salvar(const Catalogo *catalogo, const char *caminho);
 int catalogo_inserir(Catalogo *catalogo, const Jogo *jogo);
 int catalogo_atualizar(Catalogo *catalogo, int id, const Jogo *jogo);
 int catalogo_remover(Catalogo *catalogo, int id);
-const Jogo *catalogo_buscar(Catalogo *catalogo, int id, const char *metodo, size_t *comparacoes);
+const Jogo *catalogo_buscar(Catalogo *catalogo, int id, const char *metodo, int *comparacoes);
 int catalogo_reindexar(Catalogo *catalogo);
 void jogo_imprimir_json(const Jogo *jogo);
 
