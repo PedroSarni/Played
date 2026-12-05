@@ -4,13 +4,15 @@ import csv
 import hashlib
 import json
 import math
+import os
 import random
 import subprocess
 import tempfile
 from pathlib import Path
 from gerar_base import gerar, salvar
 
-ROOT=Path(__file__).resolve().parents[1]; BIN=ROOT/"core_c"/"played"
+ROOT=Path(__file__).resolve().parents[1]
+BIN=ROOT/"core_c"/("played.exe" if os.name=="nt" else "played")
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--repeticoes",type=int,default=5);p.add_argument("--consultas",type=int,default=1000);p.add_argument("--saida",type=Path,default=ROOT/"dados/resultados/buscas.csv");a=p.parse_args()

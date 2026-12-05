@@ -7999,5 +7999,6 @@ id,nome,genero,plataforma,ano_lancamento,nota_geral,minha_nota,horas_jogadas,sta
 7998,"SQUASER 8","Casual","PC",2025,4.70,,0.00,0,0
 7999,"Murders at Tealwoods Manor","Simulação","PC",2022,3.80,,0.00,0,0
 8000,"Cthulhu Saves Christmas","RPG","PC",2019,4.30,,0.00,0,0
-8001,"Grand Theft Auto VI","Ação","PS5",2026,5.00,,0.00,0,0
-8002,"El Hero","Ação","PC",2026,0.90,,0.00,0,0
+8001,"Grand Theft Auto VI","Ação","PS5",2026,5.00,4.90,15.00,1,1
+8002,"El Hero","Ação","PC",2026,0.90,2.0,5.00,1,1
+8003,"Super Hero","Ação","PC",2026,5.00,5.0,67.00,1,1

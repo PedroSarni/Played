@@ -1,5 +1,7 @@
 # Resultados experimentais — execução de 28/11/2026
 
+> Estes dados foram medidos antes da reescrita atual dos módulos C. São resultados históricos incluídos para documentar o protocolo e a análise anterior; não devem ser apresentados como medições da implementação reescrita. Rode os scripts descritos no README para gerar novos resultados com a versão atual.
+
 Os dados brutos e os resumos reproduzíveis estão em [`dados/resultados`](../dados/resultados/). Os três gráficos SVG são `crescimento_ordenacoes.svg`, `custo_buscas.svg` e `fator_carga_hash.svg`.
 
 ## Ambiente e protocolo

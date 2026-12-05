@@ -5,9 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-
 HEADER = "id,nome,genero,plataforma,ano_lancamento,nota_geral,minha_nota,horas_jogadas,status,avaliado\n"
-
 
 def main():
     executable = Path(sys.argv[1]).resolve()
@@ -57,7 +55,7 @@ def main():
         assert float(updated_row["horas_jogadas"]) == 2.375
         assert updated_row["status"] == "2" and updated_row["avaliado"] == "1"
         failed_export = Path(directory) / "missing" / "export.csv"
-        run("export", failed_export, expected=1, error_text="CSV temporario")
+        run("export", failed_export, expected=1, error_text="Erro ao exportar o CSV")
 
         run("remove", 999, expected=1, error_text="nao encontrado")
         run("remove", 2)

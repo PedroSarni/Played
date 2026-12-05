@@ -1,74 +1,79 @@
 #include "busca.h"
 #include <math.h>
 
-const Jogo *busca_sequencial(const Catalogo *c, int id, size_t *cmp)
-{
-    if (cmp)
-        *cmp = 0;
-    if (!c)
+const Jogo *busca_sequencial(const Catalogo *catalogo, int id, size_t *comparacoes){
+    if (comparacoes != NULL)
+        *comparacoes = 0;
+    if (catalogo == NULL || id < 0)
         return NULL;
-    for (size_t i = 0; i < c->tamanho; i++)
-    {
-        if (cmp)
-            (*cmp)++;
-        if (c->itens[i].id == id)
-            return &c->itens[i];
+
+    for (size_t i = 0; i < catalogo->tamanho; i++) {
+        if (comparacoes != NULL)
+            (*comparacoes)++;
+        if (catalogo->itens[i].id == id)
+            return &catalogo->itens[i];
     }
     return NULL;
 }
-const Jogo *busca_binaria(Catalogo *c, int id, size_t *cmp)
-{
-    if (cmp)
-        *cmp = 0;
-    if (!c || !catalogo_reindexar(c))
+
+const Jogo *busca_binaria(Catalogo *catalogo, int id, size_t *comparacoes) {
+    if (comparacoes != NULL)
+        *comparacoes = 0;
+    if (catalogo == NULL || id < 0 || !catalogo_reindexar(catalogo))
         return NULL;
-    size_t lo = 0, hi = c->indice_tamanho;
-    while (lo < hi)
-    {
-        size_t m = lo + (hi - lo) / 2;
-        int v = c->itens[c->por_id[m]].id;
-        if (cmp)
-            (*cmp)++;
-        if (v == id)
-            return &c->itens[c->por_id[m]];
-        if (v < id)
-            lo = m + 1;
+
+    size_t inicio = 0;
+    size_t fim = catalogo->indice_tamanho;
+    while (inicio < fim) {
+        size_t meio = inicio + (fim - inicio) / 2;
+        const Jogo *jogo = &catalogo->itens[catalogo->por_id[meio]];
+        if (comparacoes != NULL)
+            (*comparacoes)++;
+
+        if (jogo->id == id)
+            return jogo;
+        if (jogo->id < id)
+            inicio = meio + 1;
         else
-            hi = m;
+            fim = meio;
     }
     return NULL;
 }
-const Jogo *busca_salto(Catalogo *c, int id, size_t *cmp)
-{
-    if (cmp)
-        *cmp = 0;
-    if (!c || !catalogo_reindexar(c) || !c->indice_tamanho)
+
+const Jogo *busca_salto(Catalogo *catalogo, int id, size_t *comparacoes) {
+    if (comparacoes != NULL)
+        *comparacoes = 0;
+    if (catalogo == NULL || id < 0 || !catalogo_reindexar(catalogo) ||
+        catalogo->indice_tamanho == 0)
         return NULL;
-    size_t n = c->indice_tamanho, step = (size_t)sqrt((double)n), lo = 0, hi = step;
-    if (!step)
-        step = 1;
-    while (lo < n)
-    {
-        size_t fim = hi < n ? hi : n;
-        size_t ix = c->por_id[fim - 1];
-        if (cmp)
-            (*cmp)++;
-        if (c->itens[ix].id >= id)
-        {
-            for (size_t k = lo; k < fim; k++)
-            {
-                ix = c->por_id[k];
-                if (cmp)
-                    (*cmp)++;
-                if (c->itens[ix].id == id)
-                    return &c->itens[ix];
-                if (c->itens[ix].id > id)
+
+    size_t tamanho = catalogo->indice_tamanho;
+    size_t passo = (size_t)sqrt((double)tamanho);
+    if (passo == 0)
+        passo = 1;
+
+    size_t inicio = 0;
+    while (inicio < tamanho) {
+        size_t fim = inicio + passo;
+        if (fim > tamanho)
+            fim = tamanho;
+
+        size_t indice = catalogo->por_id[fim - 1];
+        if (comparacoes != NULL)
+            (*comparacoes)++;
+        if (catalogo->itens[indice].id >= id) {
+            for (size_t i = inicio; i < fim; i++) {
+                indice = catalogo->por_id[i];
+                if (comparacoes != NULL)
+                    (*comparacoes)++;
+                if (catalogo->itens[indice].id == id)
+                    return &catalogo->itens[indice];
+                if (catalogo->itens[indice].id > id)
                     return NULL;
             }
             return NULL;
         }
-        lo = hi;
-        hi += step;
+        inicio = fim;
     }
     return NULL;
 }
