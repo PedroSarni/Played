@@ -69,7 +69,9 @@ Os tempos dependem do compilador, do sistema e da máquina. No Windows, o relóg
 
 - Cormen, T. H. et al. *Introduction to Algorithms*, 4ª edição. MIT Press, 2022.
 - Knuth, D. E. *The Art of Computer Programming, Volume 3: Sorting and Searching*, 2ª edição. Addison-Wesley, 1998.
-| Integrante | Contribuição |
-|---|---|
-| Preencher | Preencher com a contribuição efetiva. |
-| Preencher | Preencher com a contribuição efetiva. |
+
+## Integrantes e Contribuições
+
+- Pedro Artur Barberá Sarni (17918418) [Implementação dos Algoritmos de Busca + Interface Web]
+- Breno de Sousa Cad (17881714) [Implementação dos Algoritmos de Ordenação + Construção dos Gráficos]
+- Petrus de Oliveira de Pinheiro (17828241) [Implementação do Hash + Realização dos experimentos e análises]

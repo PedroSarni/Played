@@ -61,4 +61,9 @@ Os scripts e o alvo `make test` precisam de Python 3; os benchmarks também prec
 - `experimentos/`: geração de bases, benchmarks e resumo dos resultados.
 - `docs/`: demonstração, resultados e relatório.
 
-O relatório deixa os nomes e contribuições dos integrantes como campos para preenchimento, pois esses dados não foram fornecidos.
+## Integrantes e Contribuições
+
+- Pedro Artur Barberá Sarni (17918418) [Implementação dos Algoritmos de Busca + Interface Web]
+- Breno de Sousa Cad (17881714) [Implementação dos Algoritmos de Ordenação + Construção dos Gráficos]
+- Petrus de Oliveira de Pinheiro (17828241) [Implementação do Hash + Realização dos experimentos e análises]
+

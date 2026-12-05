@@ -69,6 +69,7 @@ def index(request):
     notices = {
         "rated": "Avaliação salva.",
         "unrated": "Avaliação removida.",
+        "removed": "Jogo removido do catálogo.",
     }
     context["message"] = notices.get(request.GET.get("notice", ""), "")
     try:
@@ -175,6 +176,9 @@ def index(request):
         elif action == "unrate":
             call_core("unrate", request.POST.get("id", ""))
             return redirect("/?notice=unrated")
+        elif action == "remove":
+            call_core("remove", request.POST.get("id", ""))
+            return redirect("/?notice=removed")
         else:
             context["games"] = call_core("list")
         context["games"] = _presentation_games(context["games"])

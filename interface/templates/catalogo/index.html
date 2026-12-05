@@ -235,11 +235,11 @@
         </form>
       </div>
       <div class="panel">
-        <h2>Remover avaliação pessoal</h2>
-        <p>Remove somente sua nota. O jogo e os dados do catálogo permanecem.</p>
-        <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="unrate">
-          <input name="id" type="number" min="0" placeholder="ID do jogo" aria-label="ID do jogo para remover avaliação" required>
-          <button>Remover avaliação</button>
+        <h2>Remover jogo</h2>
+        <p>Remove o jogo do catálogo junto com a avaliação pessoal e as horas registradas.</p>
+        <form class="form-row" method="post">{% csrf_token %}<input type="hidden" name="action" value="remove">
+          <input name="id" type="number" min="0" placeholder="ID do jogo" aria-label="ID do jogo para remover" required>
+          <button>Remover jogo</button>
         </form>
       </div>
     </section>
