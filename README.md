@@ -32,7 +32,7 @@ filter genero|plataforma|status VALOR
 add ID NOME GENERO PLATAFORMA ANO NOTA_GERAL HORAS STATUS
 update ID NOME GENERO PLATAFORMA ANO NOTA_GERAL NOTA_PESSOAL|- HORAS STATUS AVALIADO
 remove ID
-rate ID NOTA [STATUS]
+rate ID NOTA [STATUS [HORAS]]
 unrate ID
 export ARQUIVO.csv
 report nota_geral|minha_nota|horas|ano|nome insertion|merge|heap
@@ -40,7 +40,7 @@ stats
 bench-search METODO consultas.txt [CAPACIDADE_HASH]
 ```
 
-Os comandos `add`, `update`, `remove`, `rate` e `unrate` salvam no arquivo recebido no início da linha de comando. Use uma cópia do CSV para demonstrações.
+Os comandos `add`, `update`, `remove`, `rate` e `unrate` salvam no arquivo recebido no início da linha de comando. `rate` aceita o status opcional (1 jogando, 2 finalizado); ao informar horas, use status 0 para manter o progresso atual. As horas substituem o total registrado. Use uma cópia do CSV para demonstrações.
 
 ## Demonstração e experimentos
 

@@ -1,6 +1,8 @@
+#define _POSIX_C_SOURCE 199309L
 #include "jogo.h"
 #include "hash.h"
 #include "ordenacao.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -369,17 +371,28 @@ static int comando_stats(const Catalogo *catalogo) {
 }
 
 static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
-    if (argc != 5 && argc != 6)
+    if (argc != 5 && argc != 6 && argc != 7)
         return 2;
     int id = atoi(argv[3]);
     float nota = atof(argv[4]);
     int novo_status = -1;
-    if (nota < 0 || nota > 5) {
+    int atualizar_horas = argc == 7;
+    float horas = 0;
+    if (!isfinite(nota) || nota < 0 || nota > 5) {
         fputs("ID ou nota invalida\n", stderr);
         return 2;
     }
     if (argc == 6) {
         novo_status = atoi(argv[5]);
+    }
+    if (atualizar_horas) {
+        novo_status = atoi(argv[5]);
+        horas = atof(argv[6]);
+        if (novo_status < NAO_INICIADO || novo_status > FINALIZADO ||
+            !isfinite(horas) || horas < 0) {
+            fputs("Status ou horas invalidos\n", stderr);
+            return 2;
+        }
     }
     if (argc == 6 && novo_status != JOGANDO && novo_status != FINALIZADO) {
         return 2;
@@ -389,11 +402,13 @@ static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char 
         fputs("ID nao encontrado\n", stderr);
         return 1;
     }
-    if (jogo->status == NAO_INICIADO && novo_status == -1) {
+    if (jogo->status == NAO_INICIADO &&
+        (novo_status == -1 || novo_status == NAO_INICIADO)) {
         fputs("Informe se esta jogando (1) ou finalizou (2)\n", stderr);
         return 1;
     }
-    if (jogo->status != NAO_INICIADO && novo_status != -1) {
+    if (jogo->status != NAO_INICIADO && novo_status != -1 &&
+        novo_status != NAO_INICIADO) {
         fputs("Status so pode ser definido para jogo nao iniciado\n", stderr);
         return 2;
     }
@@ -401,8 +416,10 @@ static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char 
     Jogo atualizado = *jogo;
     atualizado.minha_nota = nota;
     atualizado.avaliado = 1;
-    if (novo_status != -1)
+    if (novo_status != -1 && novo_status != NAO_INICIADO)
         atualizado.status = (StatusJogo)novo_status;
+    if (atualizar_horas)
+        atualizado.horas_jogadas = horas;
     if (!catalogo_atualizar(catalogo, id, &atualizado) ||
         !catalogo_salvar(catalogo, caminho)) {
         fputs("Erro ao salvar a avaliacao\n", stderr);
