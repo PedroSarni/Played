@@ -1,15 +1,69 @@
 #include "jogo.h"
 #include "busca.h"
 #include "hash.h"
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static const char *pular_espacos(const char *texto) {
+    while (isspace((unsigned char)*texto))
+        texto++;
+    return texto;
+}
+
+int jogo_converter_int(const char *texto, int *valor) {
+    if (texto == NULL || valor == NULL)
+        return 0;
+    texto = pular_espacos(texto);
+    if (*texto == '\0')
+        return 0;
+
+    errno = 0;
+    char *fim;
+    long convertido = strtol(texto, &fim, 10);
+    if (fim == texto || errno == ERANGE || convertido < INT_MIN || convertido > INT_MAX)
+        return 0;
+    fim = (char *)pular_espacos(fim);
+    if (*fim != '\0')
+        return 0;
+    *valor = (int)convertido;
+    return 1;
+}
+
+int jogo_converter_float(const char *texto, float *valor) {
+    if (texto == NULL || valor == NULL)
+        return 0;
+    texto = pular_espacos(texto);
+    if (*texto == '\0')
+        return 0;
+
+    errno = 0;
+    char *fim;
+    float convertido = strtof(texto, &fim);
+    if (fim == texto || errno == ERANGE || !isfinite(convertido))
+        return 0;
+    fim = (char *)pular_espacos(fim);
+    if (*fim != '\0')
+        return 0;
+    *valor = convertido;
+    return 1;
+}
+
 int jogo_validar(const Jogo *jogo) {
     if (jogo == NULL || jogo->id < 0 || jogo->nome[0] == '\0')
         return 0;
+    if (memchr(jogo->nome, '\0', sizeof(jogo->nome)) == NULL ||
+        memchr(jogo->genero, '\0', sizeof(jogo->genero)) == NULL ||
+        memchr(jogo->plataforma, '\0', sizeof(jogo->plataforma)) == NULL)
+        return 0;
     if (jogo->ano_lancamento < 0 || jogo->ano_lancamento > 2100 ||
-        jogo->nota_geral < 0 || jogo->nota_geral > 5 || jogo->horas_jogadas < 0)
+        !isfinite(jogo->nota_geral) || !isfinite(jogo->minha_nota) ||
+        !isfinite(jogo->horas_jogadas) || jogo->nota_geral < 0 ||
+        jogo->nota_geral > 5 || jogo->horas_jogadas < 0)
         return 0;
     if (jogo->status < NAO_INICIADO || jogo->status > FINALIZADO ||
         (jogo->avaliado != 0 && jogo->avaliado != 1))
@@ -295,13 +349,20 @@ int catalogo_carregar(Catalogo *catalogo, const char *caminho) {
             break;
         }
         Jogo jogo = {0};
-        jogo.id = atoi(campos[0]);
-        jogo.ano_lancamento = atoi(campos[4]);
-        jogo.nota_geral = atof(campos[5]);
-        jogo.minha_nota = atof(campos[6]);
-        jogo.horas_jogadas = atof(campos[7]);
-        jogo.status = (StatusJogo)atoi(campos[8]);
-        jogo.avaliado = atoi(campos[9]);
+        int status;
+        if (!jogo_converter_int(campos[0], &jogo.id) ||
+            !jogo_converter_int(campos[4], &jogo.ano_lancamento) ||
+            !jogo_converter_float(campos[5], &jogo.nota_geral) ||
+            !jogo_converter_float(campos[7], &jogo.horas_jogadas) ||
+            !jogo_converter_int(campos[8], &status) ||
+            !jogo_converter_int(campos[9], &jogo.avaliado) ||
+            (campos[6][0] != '\0' && !jogo_converter_float(campos[6], &jogo.minha_nota)) ||
+            (campos[6][0] == '\0' && jogo.avaliado != 0)) {
+            fprintf(stderr, "CSV invalido na linha %d: campo numerico invalido\n", numero_linha);
+            correto = 0;
+            break;
+        }
+        jogo.status = (StatusJogo)status;
         if (strlen(campos[1]) >= sizeof(jogo.nome) ||
             strlen(campos[2]) >= sizeof(jogo.genero) ||
             strlen(campos[3]) >= sizeof(jogo.plataforma)) {

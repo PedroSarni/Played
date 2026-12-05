@@ -25,11 +25,16 @@ static int comando_add(Catalogo *catalogo, const char *caminho, int argc, char *
     if (argc != 11)
         return 2;
     Jogo jogo = {0};
-    jogo.id = atoi(argv[3]);
-    jogo.ano_lancamento = atoi(argv[7]);
-    jogo.nota_geral = atof(argv[8]);
-    jogo.horas_jogadas = atof(argv[9]);
-    jogo.status = (StatusJogo)atoi(argv[10]);
+    int status;
+    if (!jogo_converter_int(argv[3], &jogo.id) ||
+        !jogo_converter_int(argv[7], &jogo.ano_lancamento) ||
+        !jogo_converter_float(argv[8], &jogo.nota_geral) ||
+        !jogo_converter_float(argv[9], &jogo.horas_jogadas) ||
+        !jogo_converter_int(argv[10], &status)) {
+        fputs("Campo numerico invalido para cadastro\n", stderr);
+        return 2;
+    }
+    jogo.status = (StatusJogo)status;
     if (strlen(argv[4]) >= sizeof(jogo.nome) ||
         strlen(argv[5]) >= sizeof(jogo.genero) ||
         strlen(argv[6]) >= sizeof(jogo.plataforma)) {
@@ -58,7 +63,18 @@ static int comando_add(Catalogo *catalogo, const char *caminho, int argc, char *
 static int comando_update(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 13)
         return 2;
-    int id = atoi(argv[3]);
+    int id, ano, avaliado, status;
+    float nota_geral, minha_nota = 0, horas;
+    if (!jogo_converter_int(argv[3], &id) ||
+        !jogo_converter_int(argv[12], &avaliado) ||
+        !jogo_converter_int(argv[7], &ano) ||
+        !jogo_converter_int(argv[11], &status) ||
+        !jogo_converter_float(argv[8], &nota_geral) ||
+        !jogo_converter_float(argv[10], &horas) ||
+        (strcmp(argv[9], "-") != 0 && !jogo_converter_float(argv[9], &minha_nota))) {
+        fputs("Campo numerico invalido para alteracao\n", stderr);
+        return 2;
+    }
     Jogo *jogo = buscar_mutavel(catalogo, id);
     if (jogo == NULL) {
         fputs("Erro: ID nao encontrado\n", stderr);
@@ -66,16 +82,11 @@ static int comando_update(Catalogo *catalogo, const char *caminho, int argc, cha
     }
 
     Jogo atualizado = *jogo;
-    int avaliado = atoi(argv[12]);
-    if (strcmp(argv[9], "-") == 0) {
-        atualizado.minha_nota = 0;
-    } else {
-        atualizado.minha_nota = atof(argv[9]);
-    }
-    atualizado.ano_lancamento = atoi(argv[7]);
-    atualizado.nota_geral = atof(argv[8]);
-    atualizado.horas_jogadas = atof(argv[10]);
-    atualizado.status = (StatusJogo)atoi(argv[11]);
+    atualizado.minha_nota = minha_nota;
+    atualizado.ano_lancamento = ano;
+    atualizado.nota_geral = nota_geral;
+    atualizado.horas_jogadas = horas;
+    atualizado.status = (StatusJogo)status;
     if (strlen(argv[4]) >= sizeof(atualizado.nome) ||
         strlen(argv[5]) >= sizeof(atualizado.genero) ||
         strlen(argv[6]) >= sizeof(atualizado.plataforma) ||
@@ -103,7 +114,11 @@ static int comando_update(Catalogo *catalogo, const char *caminho, int argc, cha
 static int comando_remove(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 4)
         return 2;
-    int id = atoi(argv[3]);
+    int id;
+    if (!jogo_converter_int(argv[3], &id)) {
+        fputs("ID invalido para remocao\n", stderr);
+        return 2;
+    }
     if (!catalogo_remover(catalogo, id)) {
         fputs("ID nao encontrado\n", stderr);
         return 1;
@@ -119,7 +134,11 @@ static int comando_remove(Catalogo *catalogo, const char *caminho, int argc, cha
 static int comando_get(Catalogo *catalogo, int argc, char **argv) {
     if (argc != 4 && argc != 5)
         return 2;
-    int id = atoi(argv[3]);
+    int id;
+    if (!jogo_converter_int(argv[3], &id)) {
+        fputs("ID de consulta invalido\n", stderr);
+        return 2;
+    }
     const char *metodo;
     if (argc == 5)
         metodo = argv[4];
@@ -159,8 +178,10 @@ static int comando_filter(const Catalogo *catalogo, int argc, char **argv) {
         fputs("Campo de filtro invalido\n", stderr);
         return 2;
     }
-    if (por_status)
-        status = atoi(argv[4]);
+    if (por_status && !jogo_converter_int(argv[4], &status)) {
+        fputs("Status invalido\n", stderr);
+        return 2;
+    }
     if (por_status && (status < NAO_INICIADO || status > FINALIZADO)) {
         fputs("Status invalido\n", stderr);
         return 2;
@@ -196,7 +217,20 @@ static int ler_consultas(const char *caminho, int **ids, int *quantidade) {
     int capacidade = 0;
     char linha[100];
     while (fgets(linha, sizeof(linha), arquivo) != NULL) {
-        int valor = atoi(linha);
+        int valor;
+        size_t comprimento = strlen(linha);
+        if (comprimento == sizeof(linha) - 1 && linha[comprimento - 1] != '\n') {
+            free(*ids);
+            *ids = NULL;
+            fclose(arquivo);
+            return 0;
+        }
+        if (!jogo_converter_int(linha, &valor)) {
+            free(*ids);
+            *ids = NULL;
+            fclose(arquivo);
+            return 0;
+        }
         if (*quantidade == capacidade) {
             int nova_capacidade;
             if (capacidade == 0)
@@ -252,8 +286,8 @@ static int comando_bench_search(Catalogo *catalogo, int argc, char **argv) {
     } else if (strcmp(metodo, "hash") == 0) {
         int capacidade = catalogo->hash_capacidade;
         if (argc == 6) {
-            int numero = atoi(argv[5]);
-            if (numero <= 0) {
+            int numero;
+            if (!jogo_converter_int(argv[5], &numero) || numero <= 0) {
                 free(ids);
                 fputs("Capacidade hash invalida\n", stderr);
                 return 2;
@@ -373,23 +407,26 @@ static int comando_stats(const Catalogo *catalogo) {
 static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 5 && argc != 6 && argc != 7)
         return 2;
-    int id = atoi(argv[3]);
-    float nota = atof(argv[4]);
+    int id;
+    float nota;
     int novo_status = -1;
     int atualizar_horas = argc == 7;
     float horas = 0;
-    if (!isfinite(nota) || nota < 0 || nota > 5) {
+    if (!jogo_converter_int(argv[3], &id) || !jogo_converter_float(argv[4], &nota) ||
+        nota < 0 || nota > 5) {
         fputs("ID ou nota invalida\n", stderr);
         return 2;
     }
     if (argc == 6) {
-        novo_status = atoi(argv[5]);
+        if (!jogo_converter_int(argv[5], &novo_status)) {
+            fputs("Status invalido\n", stderr);
+            return 2;
+        }
     }
     if (atualizar_horas) {
-        novo_status = atoi(argv[5]);
-        horas = atof(argv[6]);
-        if (novo_status < NAO_INICIADO || novo_status > FINALIZADO ||
-            !isfinite(horas) || horas < 0) {
+        if (!jogo_converter_int(argv[5], &novo_status) ||
+            !jogo_converter_float(argv[6], &horas) ||
+            novo_status < NAO_INICIADO || novo_status > FINALIZADO || horas < 0) {
             fputs("Status ou horas invalidos\n", stderr);
             return 2;
         }
@@ -432,7 +469,11 @@ static int comando_rate(Catalogo *catalogo, const char *caminho, int argc, char 
 static int comando_unrate(Catalogo *catalogo, const char *caminho, int argc, char **argv) {
     if (argc != 4)
         return 2;
-    int id = atoi(argv[3]);
+    int id;
+    if (!jogo_converter_int(argv[3], &id)) {
+        fputs("ID invalido\n", stderr);
+        return 2;
+    }
     Jogo *jogo = buscar_mutavel(catalogo, id);
     if (jogo == NULL) {
         fputs("ID nao encontrado\n", stderr);

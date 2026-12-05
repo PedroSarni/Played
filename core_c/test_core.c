@@ -1,5 +1,6 @@
 #include "jogo.h"
 #include "ordenacao.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +34,20 @@ static void assert_busca_em_todos(Catalogo *c, int id, int encontrado) {
 
 int main(void) {
     const char *path = "played-test.csv";
+    int inteiro;
+    float real;
+    TESTAR(jogo_converter_int(" 42 \n", &inteiro) && inteiro == 42);
+    TESTAR(!jogo_converter_int("", &inteiro));
+    TESTAR(!jogo_converter_int("42x", &inteiro));
+    TESTAR(!jogo_converter_int("999999999999999999999999", &inteiro));
+    TESTAR(jogo_converter_float("0", &real) && real == 0.0f);
+    TESTAR(jogo_converter_float(" 4.25 \t", &real) && real == 4.25f);
+    TESTAR(!jogo_converter_float("", &real));
+    TESTAR(!jogo_converter_float("4.25x", &real));
+    TESTAR(!jogo_converter_float("1e1000", &real));
+    TESTAR(!jogo_converter_float("NaN", &real));
+    TESTAR(!jogo_converter_float("Infinity", &real));
+    TESTAR(!jogo_converter_float("-Infinity", &real));
     write_text(path, CSV_THREE);
 
     Catalogo c;
@@ -91,10 +106,10 @@ int main(void) {
         else
             nome = "heap";
         TESTAR(ordenar_jogos(jogos, 3, POR_NOTA_GERAL, nome, &metricas));
-        TESTAR(jogos[0].id == 31 && jogos[1].id == 1 && jogos[2].id == 8);
-        TESTAR(!strcmp(jogos[0].nome, d->nome) && !strcmp(jogos[1].nome, a->nome));
-        TESTAR(jogos[0].nota_geral == d->nota_geral && jogos[2].minha_nota == 0);
-        TESTAR(jogos[2].avaliado == 1 && jogos[0].status == d->status);
+        TESTAR(jogos[0].id == 1 && jogos[1].id == 8 && jogos[2].id == 31);
+        TESTAR(!strcmp(jogos[0].nome, a->nome) && !strcmp(jogos[2].nome, d->nome));
+        TESTAR(jogos[2].nota_geral == d->nota_geral && jogos[1].minha_nota == 0);
+        TESTAR(jogos[1].avaliado == 1 && jogos[2].status == d->status);
     }
 
     Catalogo vazio;
@@ -181,6 +196,8 @@ int main(void) {
     invalido.nota_geral = 4;
     invalido.avaliado = 1;
     invalido.minha_nota = 6;
+    TESTAR(!jogo_validar(&invalido));
+    invalido.minha_nota = NAN;
     TESTAR(!jogo_validar(&invalido));
 
     remove(path);

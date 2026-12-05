@@ -10,4 +10,4 @@ As implementações em C estão divididas por assunto:
 - `core_c/ordenacao.c`: Insertion Sort, Merge Sort e Heapsort.
 - `core_c/main.c`: comandos, relatórios e execução das consultas experimentais.
 
-Os dados experimentais e as condições de execução estão em [resultados_experimentais.md](resultados_experimentais.md). Eles foram produzidos antes da reescrita atual e estão identificados como históricos.
+Os dados experimentais e as condições de execução estão em [resultados_experimentais.md](resultados_experimentais.md). Os CSVs e gráficos foram gerados novamente a partir dos fontes C atuais.

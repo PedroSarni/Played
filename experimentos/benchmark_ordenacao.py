@@ -22,10 +22,30 @@ def main():
             for cenario in ("aleatoria", "ordenada", "inversa", "empates"):
                 for rep in range(a.repeticoes):
                     arquivo = Path(tmp) / "base.csv"; seed = 9000 + n + rep
-                    salvar(arquivo, gerar(n, seed, cenario))
+                    entrada = gerar(n, seed, cenario)
+                    salvar(arquivo, entrada)
+                    ids_esperados = {jogo["id"] for jogo in entrada}
+                    por_id = {jogo["id"]: jogo for jogo in entrada}
+                    chaves = {jogo["id"]: (-jogo["nota_geral"], jogo["id"]) for jogo in entrada}
                     for alg in ("insertion", "merge", "heap"):
                         out = subprocess.check_output([str(BIN), str(arquivo), "report", "nota_geral", alg], text=True)
                         met = json.loads(out)
+                        jogos = met["jogos"]
+                        ids = [jogo["id"] for jogo in jogos]
+                        if len(ids) != n or set(ids) != ids_esperados:
+                            raise RuntimeError(f"{alg} alterou ou perdeu registros: n={n}, cenário={cenario}, repetição={rep}")
+                        if ids != sorted(ids, key=chaves.__getitem__):
+                            raise RuntimeError(f"{alg} produziu relatório fora de ordem: n={n}, cenário={cenario}, repetição={rep}")
+                        for jogo in jogos:
+                            original = por_id[jogo["id"]]
+                            esperado = {
+                                "nome": original["nome"], "genero": original["genero"],
+                                "plataforma": original["plataforma"], "ano_lancamento": original["ano_lancamento"],
+                                "nota_geral": original["nota_geral"], "minha_nota": None,
+                                "horas_jogadas": original["horas_jogadas"], "status": original["status"], "avaliado": False,
+                            }
+                            if any(jogo[campo] != valor for campo, valor in esperado.items()):
+                                raise RuntimeError(f"{alg} alterou campos do registro {jogo['id']}")
                         linhas.append({"n": n, "cenario": cenario, "repeticao": rep, "semente": seed, "algoritmo": alg, "tempo_ns": met["tempo_ns"], "comparacoes": met["comparacoes"], "movimentacoes": met["movimentacoes"]})
     a.saida.parent.mkdir(parents=True, exist_ok=True)
     with a.saida.open("w", newline="", encoding="utf-8") as f:

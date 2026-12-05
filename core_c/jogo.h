@@ -37,6 +37,8 @@ typedef struct {
 } Catalogo;
 
 int jogo_validar(const Jogo *jogo);
+int jogo_converter_int(const char *texto, int *valor);
+int jogo_converter_float(const char *texto, float *valor);
 int catalogo_inicializar(Catalogo *catalogo);
 void catalogo_liberar(Catalogo *catalogo);
 int catalogo_carregar(Catalogo *catalogo, const char *caminho);

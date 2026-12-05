@@ -48,7 +48,7 @@ int jogo_comparar(const Jogo *a, const Jogo *b, Criterio criterio) {
     }
 
     if (resultado != 0)
-        return resultado;
+        return criterio == POR_NOME ? resultado : -resultado;
     if (a->id < b->id)
         return -1;
     else if (a->id > b->id)
